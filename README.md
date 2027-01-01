@@ -15,15 +15,16 @@ Feel free to give us a Star on GitHub!
 IMPORTANT:
 Make sure you are only downloading from an official source!
 The only official sources are:
+ - our website (https://natro.dev)
  - our GitHub page (https://github.com/NatroTeam/NatroMacro)
  - our Discord server (https://discord.gg/natromacro)
 
 >>> IGNORE BELOW THIS LINE <<<
 -->
 
-<!-- no official site warning -->
+<!-- official sources warning -->
 > [!CAUTION]
-> We do **not** have a website. The only official place to download Natro Macro is this repository and [discord.gg/natromacro][discord-link].
+> Our only website is [natro.dev][website-link]. The only official places to download Natro Macro are our website, this repository and [discord.gg/natromacro][discord-link].
 
 <div align="center">
 
@@ -35,6 +36,7 @@ The only official sources are:
 <br>
 
 <!-- shields and contents -->
+[![][website-shield]][website-link]
 [![][latest-release-shield]][latest-release-link]
 [![][downloads-shield]][downloads-link]
 [![][discord-shield]][discord-link]
@@ -58,12 +60,7 @@ This is where you can connect with the community, access guides and help channel
 
 Discord is our main platform for troubleshooting and update news!
 
-<a href="https://discord.gg/natromacro">
-  <picture>
-    <source media="(prefers-color-scheme: light)" srcset="http://invidget.switchblade.xyz/natromacro?theme=light"> <!-- light theme -->
-    <img alt="discord-invite-widget" width=500 src="http://invidget.switchblade.xyz/natromacro"> <!-- dark theme -->
-  </picture>
-</a>
+[![discord-banner][discord-banner]][discord-link]
 
 
 <a name="contributing"><h2>⌨️ Contributing</h2></a>
@@ -90,12 +87,7 @@ Thank you all for your hard work and support!
 If Natro Macro helped you, let us know by giving it a ⭐ $\color{yellow}{\textsf{Star}}$ on GitHub!<br>
 You can do this by clicking the Star button at the top of the page!
 
-<a href="https://github.com/NatroTeam/NatroMacro/stargazers">
-  <picture>
-    <source media="(prefers-color-scheme: light)" srcset="http://reporoster.com/stars/NatroTeam/NatroMacro"> <!-- light theme -->
-    <img alt="stargazer-widget" src="http://reporoster.com/stars/dark/NatroTeam/NatroMacro"> <!-- dark theme -->
-  </picture>
-</a>
+[![stars][stars-shield]][repo-link]
 
 <a name="license"><details><summary><h4>📝 License</h4></summary></a>
 Copyright © [Natro Team][github-profile-link]<br>
@@ -104,6 +96,8 @@ This project is licensed under [GNU GPL v3.0](./LICENSE.md)
 </details>
 
 <!-- links -->
+[website-shield]: https://img.shields.io/badge/website-natro.dev-faa125?labelColor=black
+[website-link]: https://natro.dev
 [latest-release-shield]: https://img.shields.io/github/v/release/NatroTeam/NatroMacro?logo=github&logoColor=white&labelColor=black&color=faa125
 [latest-release-link]: https://github.com/NatroTeam/NatroMacro/releases/latest
 [downloads-shield]: https://img.shields.io/github/downloads/NatroTeam/NatroMacro/total?label=downloads&labelColor=black&color=40ca53&logo=data:image/svg%2bxml;base64,PHN2ZwogICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CiAgPHBhdGgKICAgICBmaWxsPSIjZmZmIgogICAgIGQ9Ik0gMTIsMC4yMDk2MTUxNSBBIDExLjc5MDM4NSwxMS43OTAzODUgMCAxIDAgMjMuNzkwMzg1LDEyIDExLjc5MDM4NSwxMS43OTAzODUgMCAwIDAgMTIsMC4yMDk2MTUxNSBaIE0gOS4zMDAwMDE5LDkuOTgzODQ0MiAxMC44MjA5NjIsMTEuNTE2NTk0IFYgNC45MjU3NjkxIGggMi4zNTgwNzYgViAxMS41MTY1OTQgTCAxNC42OTk5OTgsOS45OTU2MzQ2IDE2LjM2MjQ0MiwxMS42NTgwNzkgMTIsMTYuMDIwNTIxIDcuNjI1NzY3MiwxMS42NTgwNzkgWiBNIDE2LjcxNjE1NCwxOS4wNzQyMzEgSCA3LjI4Mzg0NjEgdiAtMi4zNTgwNzcgaCA5LjQzMjMwNzkgeiIKICAgICAvPgo8L3N2Zz4K
@@ -115,5 +109,7 @@ This project is licensed under [GNU GPL v3.0](./LICENSE.md)
 [bug-report-link]: https://github.com/NatroTeam/NatroMacro/issues/new?assignees=&labels=bug%2Cneeds+triage&projects=&template=bug.yml
 [suggestion-link]: https://github.com/NatroTeam/NatroMacro/issues/new?assignees=&labels=suggestion%2Cneeds+triage&projects=&template=suggestion.yml
 [github-profile-link]: http://github.com/NatroTeam
-[discord-banner-link]: https://invidget.switchblade.xyz/natromacro
+[discord-banner]: https://discord.com/api/guilds/1012610056921038868/widget.png?style=banner2
+[stars-shield]: https://img.shields.io/github/stars/NatroTeam/NatroMacro?style=flat&logo=github&logoColor=white&label=stars&labelColor=black&color=faa125
+[repo-link]: https://github.com/NatroTeam/NatroMacro
 [natromacrodev-link]: https://github.com/NatroTeam/NatroMacroDev

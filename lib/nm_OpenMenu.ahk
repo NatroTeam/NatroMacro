@@ -78,7 +78,7 @@
 			if (Gdip_ImageSearch(pBMScreen, bitmaps[tab], , , , , , 2) = 1) {
 				Gdip_DisposeImage(pBMScreen)
 				open := tab
-				break
+				return true
 			}
 			Gdip_DisposeImage(pBMScreen)
 			SendEvent "{Click " windowX+x[tab] " " windowY+offsetY+120 " 0}"

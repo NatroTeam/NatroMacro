@@ -25,12 +25,26 @@ You should have received a copy of the license along with Natro Macro. If not, p
 #Include "%A_ScriptDir%\..\lib"
 #Include "Gdip_All.ahk"
 #Include "Gdip_ImageSearch.ahk"
+#Include "DigitDetection.ahk"
 #Include "JSON.ahk"
 #Include "Roblox.ahk"
 #Include "DurationFromSeconds.ahk"
 #Include "nowUnix.ahk"
 #Include "ErrorHandling.ahk"
 #Include "HashFile.ahk"
+#Include "OCRInit.ahk"
+
+; Import Natro modules
+
+#Include "%A_ScriptDir%\modules\quests"
+#Include "Quests.ahk"
+
+#Include "%A_ScriptDir%\modules\planters"
+#Include "Planters.ahk"
+#Include "AutoPlanters.ahk"
+#Include "ManualPlanters.ahk"
+
+#Include "%A_ScriptDir%\..\lib"
 
 #Warn VarUnset, Off
 
@@ -112,7 +126,7 @@ OnMessage(0x5560, nm_copyDebugLog)
 OnMessage(0x0020, nm_WM_SETCURSOR)
 
 ; set version identifier
-VersionID := "1.1.2"
+VersionID := "1.2.0"
 
 ;initial load warnings
 if (A_ScreenDPI != 96)
@@ -202,7 +216,7 @@ nm_importPatterns()
 			Check for an updated version of the pattern
 			or ask the creator to update it"
 			), "Error", 0x40010 " T60"
-		if !InStr(imported, imported_pattern := '("' (pattern_name := StrReplace(A_LoopFileName, "." A_LoopFileExt)) '")`r`n' pattern '`r`n`r`n') 
+		if !InStr(imported, imported_pattern := '("' (pattern_name := StrReplace(A_LoopFileName, "." A_LoopFileExt)) '")`r`n' pattern '`r`n`r`n')
 		{
 			patternhash := HashFile(A_LoopFilePath, 6)
 			for hash in installedPatternHashes {
@@ -219,7 +233,7 @@ nm_importPatterns()
 						You should only run patterns from sources you trust.
 
 						We provide a few sources for trusted pattern downloads, including:
-						
+
 						- Our discord server, in the #patterns channel
 						- https://github.com/NatroTeam/Paths-Patterns, a collection of verified patterns
 
@@ -254,7 +268,7 @@ nm_importPatterns()
 			nm_Walk(param1, param2, param3?) => ""
 			Gdip_ImageSearch(*) => ""
 			Gdip_BitmapFromBase64(*) => ""
-			nm_CameraRotation(param1, param2) => ""
+			' nm_PathVars(true, true) '
 
 			' pattern '
 
@@ -398,7 +412,9 @@ nm_importConfig()
 		, "TimersHotkey", "F5"
 		, "ShowOnPause", 0
 		, "IgnoreUpdateVersion", ""
-		, "IgnoreIncorrectRobloxSettings", 0 
+		, "IgnoreIncorrectRobloxSettings", 0
+		, "IgnoreTouchscreen", 0
+		, "IgnoreHDR", 0
 		, "FDCWarn", 1
 		, "priorityListNumeric", 12345678
 		, "EnableBeesmasTime", 0
@@ -961,560 +977,7 @@ SatisfyingFields:=["Pineapple", "Sunflower", "Pumpkin"]
 MotivatingFields:=["Stump", "Spider", "Mushroom", "Rose"]
 InvigoratingFields:=["Pepper", "Mountain Top", "Clover", "Cactus"]
 
-;field planters ordered from best to worst (will always try to pick the best planter for the field)
-;planters that provide no bonuses at all are ordered by worst to best so it can preserve the "better" planters for other nectar types
-;planters array: [1] planter name, [2] nectar bonus, [3] speed bonus, [4] hours to complete growth (no field degradation is assumed) (rounded up 2 d.p.)
-;assumed: hydroponic 40% faster near blue flowers, heat-treated 40% faster near red flowers
-BambooPlanters:=[["HydroponicPlanter", 1.4, 1.375, 8.73] ; 1.925
-	, ["PetalPlanter", 1.5, 1.125, 12.45] ; 1.6875
-	, ["PesticidePlanter", 1, 1.6, 6.25] ; 1.6
-	, ["PlanterOfPlenty", 1.5, 1, 16] ; 1.5
-	, ["BlueClayPlanter", 1.2, 1.1875, 5.06] ; 1.425
-	, ["TackyPlanter", 1.25, 1, 8] ; 1.25
-	, ["PlasticPlanter", 1, 1, 2] ; 1
-	, ["CandyPlanter", 1, 1, 4] ; 1
-	, ["RedClayPlanter", 1, 1, 6] ; 1
-	, ["HeatTreatedPlanter", 1, 1, 12] ; 1
-	, ["PaperPlanter", .75, 1, 1] ; 0.75
-	, ["TicketPlanter", 2, 1, 2]] ; 2
-
-BlueFlowerPlanters:=[["HydroponicPlanter", 1.4, 1.345, 8.93] ; 1.883
-	, ["PlanterOfPlenty", 1.5, 1, 16] ; 1.5
-	, ["TackyPlanter", 1, 1.5, 5.34] ; 1.5
-	, ["BlueClayPlanter", 1.2, 1.1725, 5.12] ; 1.407
-	, ["PetalPlanter", 1, 1.155, 12.13] ; 1.155
-	, ["PlasticPlanter", 1, 1, 2] ; 1
-	, ["CandyPlanter", 1, 1, 4] ; 1
-	, ["RedClayPlanter", 1, 1, 6] ; 1
-	, ["PesticidePlanter", 1, 1, 10] ; 1
-	, ["HeatTreatedPlanter", 1, 1, 12] ; 1
-	, ["PaperPlanter", .75, 1, 1] ; 0.75
-	, ["TicketPlanter", 2, 1, 2]] ; 1
-
-CactusPlanters:=[["HeatTreatedPlanter", 1.4, 1.215, 9.88] ; 1.701
-	, ["PlanterOfPlenty", 1.5, 1, 16] ; 1.5
-	, ["RedClayPlanter", 1.2, 1.1075, 5.42] ; 1.29
-	, ["HydroponicPlanter", 1, 1.25, 9.6] ; 1.25
-	, ["BlueClayPlanter", 1, 1.125, 5.34] ; 1.125
-	, ["PetalPlanter", 1, 1.035, 13.53] ; 1.035
-	, ["PlasticPlanter", 1, 1, 2] ; 1
-	, ["CandyPlanter", 1, 1, 4] ; 1
-	, ["TackyPlanter", 1, 1, 8] ; 1
-	, ["PesticidePlanter", 1, 1, 10] ; 1
-	, ["PaperPlanter", .75, 1, 1] ; 0.75
-	, ["TicketPlanter", 2, 1, 2]] ; 2
-
-CloverPlanters:=[["HeatTreatedPlanter", 1.4, 1.17, 10.26] ; 1.638
-	, ["TackyPlanter", 1, 1.5, 5.34] ; 1.5
-	, ["PlanterOfPlenty", 1.5, 1, 16] ; 1.5
-	, ["RedClayPlanter", 1.2, 1.085, 5.53] ; 1.302
-	, ["HydroponicPlanter", 1, 1.17, 10.57] ; 1.17
-	, ["PetalPlanter", 1, 1.16, 12.07] ; 1.16
-	, ["BlueClayPlanter", 1, 1.085, 5.53] ; 1.085
-	, ["PlasticPlanter", 1, 1, 2] ; 1
-	, ["CandyPlanter", 1, 1, 4] ; 1
-	, ["PesticidePlanter", 1, 1, 10] ; 1
-	, ["PaperPlanter", .75, 1, 1] ; 0.75
-	, ["TicketPlanter", 2, 1, 2]] ; 2
-
-CoconutPlanters:=[["PlanterOfPlenty", 1.5, 1.5, 10.67] ; 2.25
-	, ["CandyPlanter", 1, 1.5, 2.67] ; 1.5
-	, ["PetalPlanter", 1, 1.447, 9.68] ; 1.447
-	, ["HydroponicPlanter", 1.4, 1.023, 11.74] ; 1.4322
-	, ["BlueClayPlanter", 1.2, 1.0115, 5.94] ; 1.2138
-	, ["HeatTreatedPlanter", 1, 1.03, 11.66] ; 1.03
-	, ["RedClayPlanter", 1, 1.015, 5.92] ; 1.015
-	, ["PlasticPlanter", 1, 1, 2] ; 1
-	, ["TackyPlanter", 1, 1, 8] ; 1
-	, ["PesticidePlanter", 1, 1, 10] ; 1
-	, ["PaperPlanter", .75, 1, 1] ; 0.75
-	, ["TicketPlanter", 2, 1, 2]] ; 2
-
-DandelionPlanters:=[["PetalPlanter", 1.5, 1.4235, 9.84] ; 2.13525
-	, ["TackyPlanter", 1.25, 1.5, 5.33] ; 1.875
-	, ["PlanterOfPlenty", 1.5, 1, 16] ; 1.5
-	, ["HydroponicPlanter", 1.4, 1.0485, 11.45] ; 1.4679
-	, ["BlueClayPlanter", 1.2, 1.02425, 5.86] ; 1.2291
-	, ["HeatTreatedPlanter", 1, 1.028, 11.68] ; 1.028
-	, ["RedClayPlanter", 1, 1.014, 5.92] ; 1.014
-	, ["PlasticPlanter", 1, 1, 2] ; 1
-	, ["CandyPlanter", 1, 1, 4] ; 1
-	, ["PesticidePlanter", 1, 1, 10] ; 1
-	, ["PaperPlanter", .75, 1, 1] ; 0.75
-	, ["TicketPlanter", 2, 1, 2]] ; 2
-
-MountainTopPlanters:=[["PlanterOfPlenty", 1.5, 1.5, 10.67] ; 2.25
-	, ["HeatTreatedPlanter", 1.4, 1.25, 9.6] ; 1.75
-	, ["RedClayPlanter", 1.2, 1.125, 5.34] ; 1.35
-	, ["HydroponicPlanter", 1, 1.25, 9.6] ; 1.25
-	, ["BlueClayPlanter", 1, 1.125, 5.34] ; 1.125
-	, ["PlasticPlanter", 1, 1, 2] ; 1
-	, ["CandyPlanter", 1, 1, 4] ; 1
-	, ["TackyPlanter", 1, 1, 8] ; 1
-	, ["PesticidePlanter", 1, 1, 10] ; 1
-	, ["PetalPlanter", 1, 1, 14] ; 1
-	, ["PaperPlanter", .75, 1, 1] ; 0.75
-	, ["TicketPlanter", 2, 1, 2]] ; 2
-
-MushroomPlanters:=[["HeatTreatedPlanter", 1.4, 1.3425, 8.94] ; 1.8795
-	, ["TackyPlanter", 1, 1.5, 5.34] ; 1.5
-	, ["PlanterOfPlenty", 1.5, 1, 16] ; 1.5
-	, ["PesticidePlanter", 1.3, 1, 10] ; 1.3
-	, ["CandyPlanter", 1.2, 1, 4] ; 1.2
-	, ["RedClayPlanter", 1, 1.17125, 5.12] ; 1.17125
-	, ["PetalPlanter", 1, 1.1575, 12.1] ; 1.1575
-	, ["PlasticPlanter", 1, 1, 2] ; 1
-	, ["BlueClayPlanter", 1, 1, 6] ; 1
-	, ["HydroponicPlanter", 1, 1, 12] ; 1
-	, ["PaperPlanter", .75, 1, 1] ; 0.75
-	, ["TicketPlanter", 2, 1, 2]] ; 1
-
-PepperPlanters:=[["PlanterOfPlenty", 1.5, 1.5, 10.67] ; 2.25
-	, ["HeatTreatedPlanter", 1.4, 1.46, 8.22] ; 2.044
-	, ["RedClayPlanter", 1.2, 1.23, 4.88] ; 1.476
-	, ["PetalPlanter", 1, 1.04, 13.47] ; 1.04
-	, ["PlasticPlanter", 1, 1, 2] ; 1
-	, ["CandyPlanter", 1, 1, 4] ; 1
-	, ["BlueClayPlanter", 1, 1, 6] ; 1
-	, ["TackyPlanter", 1, 1, 8] ; 1
-	, ["PesticidePlanter", 1, 1, 10] ; 1
-	, ["HydroponicPlanter", 1, 1, 12] ; 1
-	, ["PaperPlanter", .75, 1, 1] ; 0.75
-	, ["TicketPlanter", 2, 1, 2]] ; 2
-
-PineTreePlanters:=[["HydroponicPlanter", 1.4, 1.42, 8.46] ; 1.988
-	, ["PetalPlanter", 1.5, 1.08, 12.97] ; 1.62
-	, ["PlanterOfPlenty", 1.5, 1, 16] ; 1.5
-	, ["BlueClayPlanter", 1.2, 1.21, 4.96] ; 1.452
-	, ["TackyPlanter", 1.25, 1, 8] ; 1.25
-	, ["PlasticPlanter", 1, 1, 2] ; 1
-	, ["CandyPlanter", 1, 1, 4] ; 1
-	, ["RedClayPlanter", 1, 1, 6] ; 1
-	, ["PesticidePlanter", 1, 1, 10] ; 1
-	, ["HeatTreatedPlanter", 1, 1, 12] ; 1
-	, ["PaperPlanter", .75, 1, 1] ; 0.75
-	, ["TicketPlanter", 2, 1, 2]] ; 2
-
-PineapplePlanters:=[["PetalPlanter", 1.5, 1.445, 9.69] ; 2.1675
-	, ["CandyPlanter", 1, 1.5, 2.67] ; 1.5
-	, ["PlanterOfPlenty", 1.5, 1, 16] ; 1.5
-	, ["PesticidePlanter", 1.3, 1, 10] ; 1.3
-	, ["TackyPlanter", 1.25, 1, 8] ; 1.25
-	, ["RedClayPlanter", 1.2, 1.015, 5.92] ; 1.218
-	, ["HeatTreatedPlanter", 1, 1.03, 11.66] ; 1.03
-	, ["HydroponicPlanter", 1, 1.025, 11.71] ; 1.025
-	, ["BlueClayPlanter", 1, 1.0125, 5.93] ; 1.0125
-	, ["PlasticPlanter", 1, 1, 2] ; 1
-	, ["PaperPlanter", .75, 1, 1] ; 0.75
-	, ["TicketPlanter", 2, 1, 2]] ; 2
-
-PumpkinPlanters:=[["PetalPlanter", 1.5, 1.285, 10.9] ; 1.9275
-	, ["PlanterOfPlenty", 1.5, 1, 16] ; 1.5
-	, ["PesticidePlanter", 1.3, 1, 10] ; 1.3
-	, ["RedClayPlanter", 1.2, 1.055, 5.69] ; 1.266
-	, ["TackyPlanter", 1.25, 1, 8] ; 1.25
-	, ["HeatTreatedPlanter", 1, 1.11, 10.82] ; 1.11
-	, ["HydroponicPlanter", 1, 1.105, 10.86] ; 1.105
-	, ["BlueClayPlanter", 1, 1.0525, 5.71] ; 1.0525
-	, ["PlasticPlanter", 1, 1, 2] ; 1
-	, ["CandyPlanter", 1, 1, 4] ; 1
-	, ["PaperPlanter", .75, 1, 1] ; 0.75
-	, ["TicketPlanter", 2, 1, 2]] ; 2
-
-RosePlanters:=[["HeatTreatedPlanter", 1.4, 1.41, 8.52] ; 1.974
-	, ["PlanterOfPlenty", 1.5, 1, 16] ; 1.5
-	, ["PesticidePlanter", 1.3, 1, 10] ; 1.3
-	, ["RedClayPlanter", 1, 1.205, 4.98] ; 1.205
-	, ["CandyPlanter", 1.2, 1, 4] ; 1.2
-	, ["PetalPlanter", 1, 1.09, 12.85] ; 1.09
-	, ["PlasticPlanter", 1, 1, 2] ; 1
-	, ["BlueClayPlanter", 1, 1, 6] ; 1
-	, ["TackyPlanter", 1, 1, 8] ; 1
-	, ["HydroponicPlanter", 1, 1, 12] ; 1
-	, ["PaperPlanter", .75, 1, 1] ; 0.75
-	, ["TicketPlanter", 2, 1, 2]] ; 2
-
-SpiderPlanters:=[["PesticidePlanter", 1.3, 1.6, 6.25] ; 2.08
-	, ["PetalPlanter", 1, 1.5, 9.33] ; 1.5
-	, ["PlanterOfPlenty", 1.5, 1, 16] ; 1.5
-	, ["HeatTreatedPlanter", 1.4, 1, 12] ; 1.4
-	, ["CandyPlanter", 1.2, 1, 4] ; 1.2
-	, ["PlasticPlanter", 1, 1, 2] ; 1
-	, ["BlueClayPlanter", 1, 1, 6] ; 1
-	, ["RedClayPlanter", 1, 1, 6] ; 1
-	, ["TackyPlanter", 1, 1, 8] ; 1
-	, ["HydroponicPlanter", 1, 1, 12] ; 1
-	, ["PaperPlanter", .75, 1, 1] ; 0.75
-	, ["TicketPlanter", 2, 1, 2]] ; 2
-
-StrawberryPlanters:=[["PesticidePlanter", 1, 1.6, 6.25] ; 1.6
-	, ["CandyPlanter", 1, 1.5, 2.67] ; 1.5
-	, ["PlanterOfPlenty", 1.5, 1, 16] ; 1.5
-	, ["HydroponicPlanter", 1.4, 1, 12] ; 1.3
-	, ["HeatTreatedPlanter", 1, 1.345, 8.93] ; 1.345
-	, ["BlueClayPlanter", 1.2, 1, 6] ; 1.2
-	, ["RedClayPlanter", 1, 1.1725, 5.12] ; 1.1725
-	, ["PetalPlanter", 1, 1.155, 12.13] ; 1.155
-	, ["PlasticPlanter", 1, 1, 2] ; 1
-	, ["TackyPlanter", 1, 1, 8] ; 1
-	, ["PaperPlanter", .75, 1, 1] ; 0.75
-	, ["TicketPlanter", 2, 1, 2]] ; 2
-
-StumpPlanters:=[["PlanterOfPlenty", 1.5, 1.5, 10.67] ; 2.25
-	, ["HeatTreatedPlanter", 1.4, 1.03, 11.65] ; 1.442
-	, ["HydroponicPlanter", 1, 1.375, 8.73] ; 1.375
-	, ["PesticidePlanter", 1.3, 1, 10] ; 1.3
-	, ["CandyPlanter", 1.2, 1, 4] ; 1.2
-	, ["BlueClayPlanter", 1, 1.1875, 5.06] ; 1.1875
-	, ["PetalPlanter", 1, 1.095, 12.79] ; 1.095
-	, ["RedClayPlanter", 1, 1.015, 5.92] ; 1.015
-	, ["PlasticPlanter", 1, 1, 2] ; 1
-	, ["TackyPlanter", 1, 1, 8] ; 1
-	, ["PaperPlanter", .75, 1, 1] ; 0.75
-	, ["TicketPlanter", 2, 1, 2]] ; 2
-
-SunflowerPlanters:=[["PetalPlanter", 1.5, 1.3415, 10.44] ; 2.01225
-	, ["TackyPlanter", 1.25, 1.5, 5.34] ; 1.875
-	, ["PlanterOfPlenty", 1.5, 1, 16] ; 1.5
-	, ["PesticidePlanter", 1.3, 1, 10] ; 1.3
-	, ["RedClayPlanter", 1.2, 1.04175, 5.76] ; 1.2501
-	, ["HeatTreatedPlanter", 1, 1.0835, 11.08] ; 1.0835
-	, ["HydroponicPlanter", 1, 1.075, 11.17] ; 1.075
-	, ["BlueClayPlanter", 1, 1.0375, 5.79] ; 1.0375
-	, ["PlasticPlanter", 1, 1, 2] ; 1
-	, ["CandyPlanter", 1, 1, 4] ; 1
-	, ["PaperPlanter", .75, 1, 1] ; 0.75
-	, ["TicketPlanter", 2, 1, 2]] ; 2
-
-;quest data
-QuestBarGapSize := 10
-QuestBarSize := 50
-QuestBarInset := 16
-
-;map: quest name, [objective array]
-PolarBear := Map("Aromatic Pie",
-		[[3,"Kill","Mantis"]
-		,[4,"Kill","Ladybugs"]
-		,[1,"Collect","Rose"]
-		,[2,"Collect","Pine Tree"]]
-
-	, "Beetle Brew",
-		[[3,"Kill","Ladybugs"]
-		,[4,"Kill","RhinoBeetles"]
-		,[1,"Collect","Pineapple"]
-		,[2,"Collect","Dandelion"]]
-
-	, "Candied Beetles",
-		[[3,"Kill","RhinoBeetles"]
-		,[1,"Collect","Strawberry"]
-		,[2,"Collect","Blue Flower"]]
-
-	, "Exotic Salad",
-		[[1,"Collect","Cactus"]
-		,[2,"Collect","Rose"]
-		,[3,"Collect","Blue Flower"]
-		,[4,"Collect","Clover"]]
-
-	, "Extreme Stir-Fry",
-		[[6,"Kill","Werewolf"]
-		,[5,"Kill","Scorpions"]
-		,[4,"Kill","Spider"]
-		,[1,"Collect","Cactus"]
-		,[2,"Collect","Bamboo"]
-		,[3,"Collect","Dandelion"]]
-
-	, "High Protein",
-		[[4,"Kill","Spider"]
-		,[3,"Kill","Scorpions"]
-		,[2,"Kill","Mantis"]
-		,[1,"Collect","Sunflower"]]
-
-	, "Ladybug Poppers",
-		[[2,"Kill","Ladybugs"]
-		,[1,"Collect","Blue Flower"]]
-
-	, "Mantis Meatballs",
-		[[2,"Kill","Mantis"]
-		,[1,"Collect","Pine Tree"]]
-
-	, "Prickly Pears",
-		[[1,"Collect","Cactus"]]
-
-	, "Pumpkin Pie",
-		[[3,"Kill","Mantis"]
-		,[1,"Collect","Pumpkin"]
-		,[2,"Collect","Sunflower"]]
-
-	, "Scorpion Salad",
-		[[2,"Kill","Scorpions"]
-		,[1,"Collect","Rose"]]
-
-	, "Spiced Kebab",
-		[[3,"Kill","Werewolf"]
-		,[1,"Collect","Clover"]
-		,[2,"Collect","Bamboo"]]
-
-	, "Spider Pot-Pie",
-		[[2,"Kill","Spider"]
-		,[1,"Collect","Mushroom"]]
-
-	, "Spooky Stew",
-		[[4,"Kill","Werewolf"]
-		,[3,"Kill","Spider"]
-		,[1,"Collect","Spider"]
-		,[2,"Collect","Mushroom"]]
-
-	, "Strawberry Skewers",
-		[[3,"Kill","Scorpions"]
-		,[1,"Collect","Strawberry"]
-		,[2,"Collect","Bamboo"]]
-
-	, "Teriyaki Jerky",
-		[[3,"Kill","Werewolf"]
-		,[1,"Collect","Pineapple"]
-		,[2,"Collect","Spider"]]
-
-	, "Thick Smoothie",
-		[[1,"Collect","Strawberry"]
-		,[2,"Collect","Pumpkin"]]
-
-	, "Trail Mix",
-		[[1,"Collect","Sunflower"]
-		,[2,"Collect","Pineapple"]]
-
-	; TODO: PETALDETECT
-	, "Petal Tabbouleh",
-		[[1, "Collect", "Pineapple"]
-		, [2, "Collect", "Strawberry"]
-		, [3, "Kill", "RhinoBeetles"]]
-
-	, "Mashed Blooms",
-		[[1, "Collect", "Pumpkin"]
-		,[2, "Collect", "Spider"]
-		,[3, "Collect", "Bamboo"]
-		,[4, "Kill", "Spider"]]
-)
-
-BlackBear := Map("Just White",
-		[[1,"Collect","White"]]
-
-	, "Just Red",
-		[[1,"Collect","Red"]]
-
-	, "Just Blue",
-		[[1,"Collect","Blue"]]
-
-	, "A Bit Of Both",
-		[[1,"Collect","Red"]
-		,[2,"Collect","Blue"]]
-
-	, "Any Pollen",
-		[[1,"Collect","Any"]]
-
-	, "The Whole Lot",
-		[[1,"Collect","Red"]
-		,[2,"Collect","Blue"]
-		,[3,"Collect","White"]]
-
-	, "Between The Bamboo",
-		[[2,"Collect","Bamboo"]
-		,[1,"Collect","Blue"]]
-
-	, "Play In The Pumpkins",
-		[[2,"Collect","Pumpkin"]
-		,[1,"Collect","White"]]
-
-	, "Plundering Pineapples",
-		[[2,"Collect","Pineapple"]
-		,[1,"Collect","Any"]]
-
-	, "Stroll In The Strawberries",
-		[[2,"Collect","Strawberry"]
-		,[1,"Collect","Red"]]
-
-	, "Mid-Level Mission",
-		[[1,"Collect","Spider"]
-		,[2,"Collect","Strawberry"]
-		,[3,"Collect","Bamboo"]]
-
-	, "Blue Flower Bliss",
-		[[1,"Collect","Blue Flower"]]
-
-	, "Delve Into Dandelions",
-		[[1,"Collect","Dandelion"]]
-
-	, "Fun In The Sunflowers",
-		[[1,"Collect","Sunflower"]]
-
-	, "Mission For Mushrooms",
-		[[1,"Collect","Mushroom"]]
-
-	, "Leisurely Lowlands",
-		[[1,"Collect","Sunflower"]
-		,[2,"Collect","Dandelion"]
-		,[3,"Collect","Mushroom"]
-		,[4,"Collect","Blue Flower"]]
-
-	, "Triple Trek",
-		[[1,"Collect","Mountain Top"]
-		,[2,"Collect","Pepper"]
-		,[3,"Collect","Coconut"]]
-
-	, "Pepper Patrol",
-		[[1,"Collect","Pepper"]])
-
-
-BuckoBee := Map("Abilities",
-		[[1,"Collect","Any"]]
-
-	, "Bamboo",
-		[[1,"Collect","Bamboo"]]
-
-	, "Bombard",
-		[[4,"Get","Ant"]
-		,[3,"Get","Ant"]
-		,[2,"Kill","RhinoBeetles"]
-		,[1,"Collect","Any"]]
-
-	, "Booster",
-		[[2,"Get","BlueBoost"]
-		,[1,"Collect","Any"]]
-
-	, "Clean-Up",
-		[[1,"Collect","Blue Flower"]
-		,[2,"Collect","Bamboo"]
-		,[3,"Collect","Pine Tree"]]
-
-	, "Extraction",
-		[[1,"Collect","Clover"]
-		,[2,"Collect","Cactus"]
-		,[3,"Collect","Pumpkin"]]
-
-	, "Flowers",
-		[[1,"Collect","Blue Flower"]]
-
-	, "Goo",
-		[[1,"Collect","Blue"]]
-
-	, "Medley",
-		[[2,"Collect","Bamboo"]
-		,[3,"Collect","Pine Tree"]
-		,[1,"Collect","Any"]]
-
-	, "Picnic",
-		[[5,"Get","Ant"]
-		,[4,"Get","Ant"]
-		,[3,"Feed","Blueberry"]
-		,[1,"Collect","Blue Flower"]
-		,[2,"Collect","Blue"]]
-
-	, "Pine Trees",
-		[[1,"Collect","Pine Tree"]]
-
-	, "Pollen",
-		[[1,"Collect","Blue"]]
-
-	, "Scavenge",
-		[[1,"Collect","Blue"]
-		,[3,"Collect","Blue"]
-		,[2,"Collect","Any"]]
-
-	, "Skirmish",
-		[[2,"Kill","RhinoBeetles"]
-		,[1,"Collect","Blue Flower"]]
-
-	, "Tango",
-		[[3,"Kill","Mantis"]
-		,[1,"Collect","Blue"]
-		,[2,"Collect","Any"]]
-
-	, "Tour",
-		[[5,"Kill","Mantis"]
-		,[4,"Kill","RhinoBeetles"]
-		,[1,"Collect","Blue Flower"]
-		,[2,"Collect","Bamboo"]
-		,[3,"Collect","Pine Tree"]]
-
-	, "Petals",
-		[[1,"Collect","Pine Tree"]
-		,[2,"Collect","Clover"]
-		,[3,"Collect","Pineapple"]])
-
-
-RileyBee := Map("Abilities",
-		[[1,"Collect","Any"]]
-
-	, "Booster",
-		[[2,"Get","RedBoost"]
-		,[1,"Collect","Any"]]
-
-	, "Clean-Up",
-		[[1,"Collect","Mushroom"]
-		,[2,"Collect","Strawberry"]
-		,[3,"Collect","Rose"]]
-
-	, "Extraction",
-		[[1,"Collect","Clover"]
-		,[2,"Collect","Cactus"]
-		,[3,"Collect","Pumpkin"]]
-
-	, "Goo",
-		[[1,"Collect","Red"]]
-
-	, "Medley",
-		[[2,"Collect","Strawberry"]
-		,[3,"Collect","Rose"]
-		,[1,"Collect","Any"]]
-
-	, "Mushrooms",
-		[[1,"Collect","Mushroom"]]
-
-	, "Picnic",
-		[[4,"Get","Ant"]
-		,[3,"Feed","Strawberry"]
-		,[1,"Collect","Mushroom"]
-		,[2,"Collect","Strawberry"]]
-
-	, "Pollen",
-		[[1,"Collect","Red"]]
-
-	, "Rampage",
-		[[3,"Get","Ant"]
-		,[2,"Kill","Ladybugs"]
-		,[1,"Kill","All"]]
-
-	, "Roses",
-		[[1,"Collect","Rose"]]
-
-	, "Scavenge",
-		[[1,"Collect","Red"]
-		,[3,"Collect","Strawberry"]
-		,[2,"Collect","Any"]]
-
-	, "Skirmish",
-		[[2,"Kill","Ladybugs"]
-		,[1,"Collect","Mushroom"]]
-
-	, "Strawberries",
-		[[1,"Collect","Strawberry"]]
-
-	, "Tango",
-		[[3,"Kill","Scorpions"]
-		,[1,"Collect","Red"]
-		,[2,"Collect","Any"]]
-
-	, "Tour",
-		[[5,"Kill","Scorpions"]
-		,[4,"Kill","Ladybugs"]
-		,[1,"Collect","Mushroom"]
-		,[2,"Collect","Strawberry"]
-		,[3,"Collect","Rose"]]
-
-	, "Petals",
-		[[1,"Collect","Strawberry"]
-		,[2,"Collect","Clover"]
-		,[3,"Collect","Spider"]]
-)
+#Include "data\PlanterData.ahk"
 
 ;field booster data
 FieldBooster:=Map("pine tree", {booster:"blue", stacks:1}
@@ -1564,7 +1027,9 @@ slotMove := [
 	[{dir:["Left", "Fwd"], dist:12}, {dir:"Left", dist:13}, {dir:["Left", "Fwd"], dist:10}]
 ]
 
-#Include "data\memorymatch.ahk"
+#Include "data\MemoryMatch.ahk"
+#Include "data\InventoryQueries.ahk"
+#Include "data\QuestMaps.ahk"
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; FIELD DEFAULT OVERRIDES
@@ -2032,7 +1497,7 @@ nm_importManualPlanters()
 		for i,j in v
 			%i% := j
 
-	local inipath := A_WorkingDir "\settings\manual_planters.ini"
+	local inipath := PlanterRules.ManualConfig
 
 	if FileExist(inipath)
 		nm_ReadIni(inipath)
@@ -2055,10 +1520,12 @@ nm_importManualPlanters()
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 try Hotkey StopHotkey, stop, "On"
 
+if !(OCREngine := OCRInit())
+	ExitApp
 pToken := Gdip_Startup()
 currentWalk := {pid:"", name:""} ; stores "pid" (script process ID) and "name" (pattern/movement name)
 
-priorityList:=[], defaultPriorityList:=["Night", "Mondo", "Planter", "Bugrun", "Collect", "QuestRotate", "Boost", "GoGather"]
+priorityList:=[], defaultPriorityList:=["Night", "Mondo", "Planter", "Bugrun", "Collect", "Quest", "Boost", "GoGather"]
 for x in StrSplit(priorityListNumeric)
 	priorityList.push(defaultPriorityList[x])
 
@@ -2078,14 +1545,12 @@ HasPopStar:=0
 PopStarActive:=0
 PreviousAction:="None"
 CurrentAction:="Startup"
-fieldnamelist := ["Bamboo","Blue Flower","Cactus","Clover","Coconut","Dandelion","Mountain Top","Mushroom","Pepper","Pine Tree","Pineapple","Pumpkin","Rose","Spider","Strawberry","Stump","Sunflower"]
+FieldNameList := ["Bamboo","Blue Flower","Cactus","Clover","Coconut","Dandelion","Mountain Top","Mushroom","Pepper","Pine Tree","Pineapple","Pumpkin","Rose","Spider","Strawberry","Stump","Sunflower"]
 hotbarwhilelist := ["Never","Always","At Hive","Gathering","Attacking","Microconverter","Whirligig","Enzymes","GatherStart","Snowflake"]
 sprinklerImages := ["saturator"]
 ReconnectDelay:=0
 GatherStartTime := ConvertStartTime := 0
 QuestAnt := 0
-QuestBlueBoost := 0
-QuestRedBoost := 0
 HiveConfirmed := 0
 ShiftLockEnabled := 0
 VBStart := 0
@@ -2163,7 +1628,6 @@ hBitmapsSBT := Map(), hBitmapsSBT.CaseSense := 0
 #Include "offset\bitmaps.ahk"
 #Include "perfstats\bitmaps.ahk"
 #Include "gui\blendershrine_bitmaps.ahk"
-#Include "quests\bitmaps.ahk"
 #Include "sprinkler\bitmaps.ahk"
 #Include "stickerstack\bitmaps.ahk"
 #Include "stickerprinter\bitmaps.ahk"
@@ -2281,6 +1745,75 @@ nm_LocateRobloxSettingsXML(robloxtype)
 				return A_LoopFileFullPath
 	}
 }
+nm_isHDREnabled(){
+    static QDC_ONLY_ACTIVE_PATHS := 0x02, GET_ADVANCED_COLOR_INFO := 9, ADVANCED_COLOR_ENABLED := 0x02
+    static PATH_INFO_SIZE := 72, MODE_INFO_SIZE := 64, COLOR_INFO_SIZE := 32
+	static TARGET_ID_OFFSET := 28, COLOR_FLAGS_OFFSET := 20, TARGET_ADAPTER_OFFSET := 20
+
+    if DllCall("user32\GetDisplayConfigBufferSizes",
+        "UInt", QDC_ONLY_ACTIVE_PATHS,
+        "UInt*", &pathCount := 0,
+        "UInt*", &modeCount := 0)
+        return false
+
+    paths := Buffer(pathCount * PATH_INFO_SIZE)
+    modes := Buffer(modeCount * MODE_INFO_SIZE)
+
+    if DllCall("user32\QueryDisplayConfig",
+        "UInt", QDC_ONLY_ACTIVE_PATHS,
+        "UInt*", &pathCount, "Ptr", paths,
+        "UInt*", &modeCount, "Ptr", modes,
+        "Ptr", 0)
+        return false
+
+    colorInfo := Buffer(COLOR_INFO_SIZE, 0)
+
+    loop pathCount {
+        offset := (A_Index - 1) * PATH_INFO_SIZE
+
+        NumPut(
+            "UInt", GET_ADVANCED_COLOR_INFO,
+            "UInt", COLOR_INFO_SIZE,
+            "Int64", NumGet(paths, offset + TARGET_ADAPTER_OFFSET, "Int64"),
+            "UInt", NumGet(paths, offset + TARGET_ID_OFFSET, "UInt"),
+            colorInfo
+        )
+
+        if DllCall("user32\DisplayConfigGetDeviceInfo", "Ptr", colorInfo)
+            continue
+
+        if NumGet(colorInfo, COLOR_FLAGS_OFFSET, "UInt") & ADVANCED_COLOR_ENABLED
+            return true
+    }
+
+    return false
+}
+nm_DisplayWarning(device, message, setting) {
+	ignored := 0
+	dialog := Gui("+AlwaysOnTop +Owner" MainGui.Hwnd, device " Warning")
+	dialog.SetFont("s9", "Tahoma")
+	dialog.Add("Text", "w400", message)
+	remember := dialog.Add("CheckBox", "xm y+16 w280 h28", "Do not show again")
+	dialog.Add("Button", "x+30 yp w90 h28 Default", "OK").OnEvent("Click", Accept)
+	dialog.OnEvent("Close", (*) => dialog.Destroy())
+	dialog.OnEvent("Escape", (*) => dialog.Destroy())
+	hwnd := dialog.Hwnd
+	dialog.Show("AutoSize Center")
+	if !WinWaitClose(hwnd,, 60)
+		dialog.Destroy()
+	return ignored
+
+	Accept(*) {
+		if remember.Value {
+			if MsgBox("Stop showing the " device " warning on future starts?", "Are you sure?", 0x1034 " T60") != "Yes"
+				return
+			IniWrite(1, "settings\nm_config.ini", "Settings", setting)
+		}
+		ignored := 1
+		dialog.Destroy()
+	}
+}
+
 ;//todo: add checkProblem() conditions from debug log
 nm_MsgBoxIncorrectRobloxSettings()
 {
@@ -2633,11 +2166,11 @@ MainGui.Add("Text", "xp yp+60 wp +BackgroundTrans", "2:")
 MainGui.Add("Text", "xp yp+60 wp +BackgroundTrans", "3:")
 MainGui.SetFont("s8 cDefault Norm", "Tahoma")
 
-(GuiCtrl := MainGui.Add("DropDownList", "x18 y57 w106 Disabled vFieldName1", fieldnamelist)).Text := FieldName1, GuiCtrl.OnEvent("Change", nm_FieldSelect1)
+(GuiCtrl := MainGui.Add("DropDownList", "x18 y57 w106 Disabled vFieldName1", FieldNameList)).Text := FieldName1, GuiCtrl.OnEvent("Change", nm_FieldSelect1)
 SetLoadingProgress(3)
-(GuiCtrl := MainGui.Add("DropDownList", "xp yp+60 wp Disabled vFieldName2", ["None"])).Add(fieldnamelist), GuiCtrl.Text := FieldName2, GuiCtrl.OnEvent("Change", nm_FieldSelect2)
+(GuiCtrl := MainGui.Add("DropDownList", "xp yp+60 wp Disabled vFieldName2", ["None"])).Add(FieldNameList), GuiCtrl.Text := FieldName2, GuiCtrl.OnEvent("Change", nm_FieldSelect2)
 SetLoadingProgress(6)
-(GuiCtrl := MainGui.Add("DropDownList", "xp yp+60 wp Disabled vFieldName3", ["None"])).Add(fieldnamelist), GuiCtrl.Text := FieldName3, GuiCtrl.OnEvent("Change", nm_FieldSelect3)
+(GuiCtrl := MainGui.Add("DropDownList", "xp yp+60 wp Disabled vFieldName3", ["None"])).Add(FieldNameList), GuiCtrl.Text := FieldName3, GuiCtrl.OnEvent("Change", nm_FieldSelect3)
 SetLoadingProgress(9)
 
 hBM := Gdip_CreateHBITMAPFromBitmap(bitmaps["savefielddisabled"])
@@ -2800,8 +2333,8 @@ MainGui.Add("GroupBox", "x335 y168 w160 h62", "Bugs and Suggestions")
 MainGui.SetFont("s9 cDefault Norm", "Tahoma")
 ;hive tools
 MainGui.Add("Button", "x10 y40 w150 h40 vBasicEggHatcherButton Disabled", "Gifted Basic Bee`nAuto-Hatcher").OnEvent("Click", nm_BasicEggHatcher)
-MainGui.Add("Button", "x10 y82 w150 h40 vBitterberryFeederButton Disabled", "Bitterberry`nAuto-Feeder").OnEvent("Click", nm_BitterberryFeeder)
-MainGui.Add("Button", "x10 y124 w150 h40 vAutoMutatorButton Disabled", "Auto-Jelly").OnEvent("Click", blc_mutations)
+MainGui.Add("Button", "x10 y82 w150 h40 Disabled", "Not in use") ; .OnEvent("Click", nm_BitterberryFeeder)
+MainGui.Add("Button", "x10 y124 w150 h40 vAutoMutatorButton Disabled", "Auto Jelly / SSA Roller").OnEvent("Click", blc_mutations)
 ;other tools
 MainGui.Add("Button", "x10 y184 w150 h42 vGenerateBeeListButton Disabled", "Export Hive Bee List`n(for Hive Builder)").OnEvent("Click", nm_GenerateBeeList)
 ;calculators
@@ -3462,7 +2995,7 @@ SetLoadingProgress(38)
 
 ;Manual Planters
 MPlanterList := ["", "Plastic", "Candy", "Blue Clay", "Red Clay", "Tacky", "Pesticide", "Heat Treated", "Hydroponic", "Petal", "Planter of Plenty", "Paper", "Ticket"]
-(MFieldList := [""]).Push(fieldnamelist*)
+(MFieldList := [""]).Push(FieldNameList*)
 hidden := ((PlanterMode = 1) ? "" : " Hidden")
 
 ; Headers
@@ -4359,7 +3892,6 @@ nm_TabSettingsUnLock(){
 }
 nm_TabMiscLock(){
 	MainGui["BasicEggHatcherButton"].Enabled := 0
-	MainGui["BitterberryFeederButton"].Enabled := 0
 	MainGui["GenerateBeeListButton"].Enabled := 0
 	MainGui["BSSCalculatorsButton"].Enabled := 0
 	MainGui["AutoClickerGUI"].Enabled := 0
@@ -4374,7 +3906,6 @@ nm_TabMiscLock(){
 }
 nm_TabMiscUnLock(){
 	MainGui["BasicEggHatcherButton"].Enabled := 1
-	MainGui["BitterberryFeederButton"].Enabled := 1
 	MainGui["GenerateBeeListButton"].Enabled := 1
 	MainGui["BSSCalculatorsButton"].Enabled := 1
 	MainGui["AutoClickerGUI"].Enabled := 1
@@ -4521,7 +4052,7 @@ SetCursor(name:=0){
 
     if !cursor_types.Has(name)
         throw Error("Invalid cursor type. see https://learn.microsoft.com/en-us/windows/win32/menurc/about-cursors")
-    
+
 	HCURSOR := DllCall("LoadCursor", "Ptr", 0, "uint", cursor_types[name])
 	DllCall("SetCursor", "Ptr", HCURSOR)
 }
@@ -4955,7 +4486,7 @@ nm_PasteGatherSettings(GuiCtrl, *){
 	}
 	obj := json.parse(A_Clipboard)
 	if obj.Has("Name") {
-		if ObjHasValue(fieldnamelist, obj["Name"]) {
+		if ObjHasValue(FieldNameList, obj["Name"]) {
 			FieldName%i% := obj["Name"]
 			IniWrite obj["Name"], "settings\nm_config.ini", "Gather", "FieldName" i
 			MainGui["FieldName" i].Text := FieldName%i%
@@ -5215,7 +4746,7 @@ BeesmasActiveFail(*){
 		(
 		Could not fetch Beesmas data from GitHub!
 		To enable Beesmas features automatically, make sure you have a working internet connection and then reload the macro!
-		
+
 		If you would like to enable Beesmas manually, select "Yes". This will open a menu where you can specifiy the amount of days you would like to manually enable beesmas for.
 		)', "Error", 0x1134 " Owner" MainGui.Hwnd) != "Yes"
 			return
@@ -5257,7 +4788,7 @@ nm_EnableBeesmas(toggle){
 }
 nm_NightMemoryMatchCheck(*){
 	global NightMemoryMatchCheck
-	PostSubmacroMessage("background", 0x5554, 7, NightMemoryMatchCheck := MainGui["NightMemoryMatchCheck"].Value)
+	PostSubmacroMessage("Background", 0x5554, 7, NightMemoryMatchCheck := MainGui["NightMemoryMatchCheck"].Value)
 	IniWrite NightMemoryMatchCheck, "settings\nm_config.ini", "Collect", "NightMemoryMatchCheck"
 	if (NightMemoryMatchCheck = 1)
 		MsgBox "The night memory match path is heavily affected by lag and haste! This is because there are no good anchor points to align to. It works best at standard movespeeds and without haste. If it doesn't work for you, we recommend disabling it.", "Night Memory Match", 0x1030 " Owner" MainGui.Hwnd
@@ -6305,7 +5836,7 @@ ba_planterSwitch(*){
 		,"MSlot3PlanterText","MSlot3FieldText","MSlot3SettingsText"
 		,"MSectionSeparatorLine","MSliderSeparatorLine"
 		,"MSlot1CycleText","MSlot1CycleNo","MSlot1Left","MSlot1Right","MSlot2CycleText","MSlot2CycleNo","MSlot2Left","MSlot2Right","MSlot3CycleText","MSlot3CycleNo","MSlot3Left","MSlot3Right"
-		,"MCurrentCycle","MHarvestText","MHarvestInterval","MHarvestSeparatorLine","MPageLeft","MPageNumberText","MPageRight", "MPagesSeparatorLine" 
+		,"MCurrentCycle","MHarvestText","MHarvestInterval","MHarvestSeparatorLine","MPageLeft","MPageNumberText","MPageRight", "MPagesSeparatorLine"
 		,"MPuffModeSeparatorLine","MPuffModeHelp","MPuffModeText","MPuffModeA","MPuffMode1","MPuffMode2","MPuffMode3"
 		,"MGatherSeparatorLine","MPlanterGatherHelp","MPlanterGatherText","MPlanterGatherA","MPlanterGather1","MPlanterGather2","MPlanterGather3","MConvertFullBagHarvest","MGatherPlanterLoot"
 		,"MHILeft","MHIRight"]
@@ -6493,10 +6024,10 @@ mp_SaveConfig(*) {
 	Loop 3 {
 		i := A_Index
 		Loop 9 {
-			IniWrite MSlot%i%Cycle%A_Index%Planter, "settings\manual_planters.ini", "Slot " i, "MSlot" i "Cycle" A_Index "Planter"
-			IniWrite MSlot%i%Cycle%A_Index%Field, "settings\manual_planters.ini", "Slot " i, "MSlot" i "Cycle" A_Index "Field"
-			IniWrite MSlot%i%Cycle%A_Index%Glitter, "settings\manual_planters.ini", "Slot " i, "MSlot" i "Cycle" A_Index "Glitter"
-			IniWrite MSlot%i%Cycle%A_Index%AutoFull, "settings\manual_planters.ini", "Slot " i, "MSlot" i "Cycle" A_Index "AutoFull"
+			IniWrite MSlot%i%Cycle%A_Index%Planter, PlanterRules.ManualConfig, "Slot " i, "MSlot" i "Cycle" A_Index "Planter"
+			IniWrite MSlot%i%Cycle%A_Index%Field, PlanterRules.ManualConfig, "Slot " i, "MSlot" i "Cycle" A_Index "Field"
+			IniWrite MSlot%i%Cycle%A_Index%Glitter, PlanterRules.ManualConfig, "Slot " i, "MSlot" i "Cycle" A_Index "Glitter"
+			IniWrite MSlot%i%Cycle%A_Index%AutoFull, PlanterRules.ManualConfig, "Slot " i, "MSlot" i "Cycle" A_Index "AutoFull"
 		}
 	}
 
@@ -6672,7 +6203,7 @@ nm_MHarvestInterval(GuiCtrl, *){
 	}
 
 	MainGui["MHarvestInterval"].Text := MHarvestInterval := val[(GuiCtrl.Name = "MHIRight") ? (Mod(i, l) + 1) : (Mod(l + i - 2, l) + 1)]
-	IniWrite MHarvestInterval, "settings\manual_planters.ini", "General", "MHarvestInterval"
+	IniWrite MHarvestInterval, PlanterRules.ManualConfig, "General", "MHarvestInterval"
 }
 ;Planters~
 nm_NectarPreset(GuiCtrl, *){
@@ -7490,7 +7021,7 @@ nm_WebhookGUI(*){
 			UpdateLayeredWindow(hMain, hdc)
 			SetTimer nm_WebhookGUI, -1000, 1
 			(s != 0) && UpdateStr("discordUID")
-      
+
 			case "PasteUserID2":
 			ControlGetPos , &ctrl_y, , &ctrl_h, hCtrl
 			Gdip_FillRoundedRectanglePath(G, pBrush := Gdip_BrushCreateSolid(0xff222932), w//2+15, ctrl_y+1, w//2-78, ctrl_h-2, 15), Gdip_FillRectangle(G, pBrush, w-94, ctrl_y+1, 28, ctrl_h-2), Gdip_DeleteBrush(pBrush)
@@ -7681,7 +7212,7 @@ nm_AnnounceGuidWarn(GuiCtrl, *){
 		Pressing "Cancel" will disable this feature.
 		)", "Announce Guiding Star", 0x40031)="Ok")
 			IniWrite (GuiCtrl.Value := AnnounceGuidingStar := 1), "settings\nm_config.ini", "Settings", "AnnounceGuidingStar"
-		 else 
+		 else
 			IniWrite (GuiCtrl.Value := AnnounceGuidingStar := 0), "settings\nm_config.ini", "Settings", "AnnounceGuidingStar"
 	}
 }
@@ -7723,8 +7254,16 @@ nm_ResetConfig(*){
 	If you want to proceed, click 'Yes'. Backup your 'settings' folder if you're unsure.
 	)", "Reset Settings", 0x40034 " Owner" MainGui.Hwnd) = "Yes")
 	{
-		DirDelete A_WorkingDir "\settings"
-		return stop()
+		try
+			DirDelete A_WorkingDir "\settings", 1
+		catch {
+			MsgBox "Could not delete the whole settings folder!`n"
+				. "Close any program that is using a file in it, then try again."
+				, "Reset Settings", 0x40010 " Owner" MainGui.Hwnd
+			return
+		}
+		Reload
+		Sleep 10000
 	}
 }
 nm_ResetFieldDefaultGUI(*){
@@ -7843,10 +7382,10 @@ nm_ServerLink(GuiCtrl, *){
 	p := EditGetCurrentCol(GuiCtrl)
 	k := GuiCtrl.Name
 	str := Trim(GuiCtrl.Value)
-	RegExMatch(str, "i)roblox\.com\/([a-z]{2}\/)?games\/1537690962\/?([^\/]*)\?privateServerLinkCode=(?<code>[a-z0-9]{32})", &NewPrivLink) ; not too sure if LinkCode can have letters but better safe than sorry 
+	RegExMatch(str, "i)roblox\.com\/([a-z]{2}\/)?games\/1537690962\/?([^\/]*)\?privateServerLinkCode=(?<code>[a-z0-9]{32})", &NewPrivLink) ; not too sure if LinkCode can have letters but better safe than sorry
 	RegExMatch(str, "i)roblox\.com\/share\?code=(?<code>[a-f0-9]{32})&type=Server", &NewShareCode)
 
-	
+
 	if NewShareCode { ; fetch link
 		SetCursor("IDC_APPSTARTING")
 		link := "https://www.roblox.com/share?code=" NewShareCode.code "&type=Server"
@@ -7856,7 +7395,7 @@ nm_ServerLink(GuiCtrl, *){
 
 		if !(wr.WaitForResponse(3000)) || wr.Status != 200 || !InStr(wr.ResponseText, "roblox:start_place_id") ; roblox:start_place_id is not present if the link is invalid
 			return failed("Failed to fetch link", "The link could not be fetched. Make sure you are using a valid Share Code link and that you copied the entire link.`r`n`r`nIt's also possible that roblox is down.")
-		
+
 		if !InStr(wr.ResponseText, 'content="1537690962"') ; All share code links contain a meta tag: <meta name="roblox:start_place_id" content="1537690962">. this is the BSS gameID
 			return failed("Invalid Share Code", "Your link is not for Bee Swarm Simulator by Onett.")
 
@@ -8087,7 +7626,7 @@ nm_DetectedApplicationHelp(*){ ; detected application information
 nm_FPSUnlockerHelp(*) {
     MsgBox "
     (
-    "UWP" or "Web" Roblox refers to the difference between the Microsoft Store version (UWP) and the Roblox Player downloaded from the official website. 
+    "UWP" or "Web" Roblox refers to the difference between the Microsoft Store version (UWP) and the Roblox Player downloaded from the official website.
     You must use the web version, as the macro currently does not support UWP version.
 
 To reset your Roblox framerate cap without the macro, follow these steps:
@@ -8182,7 +7721,7 @@ nm_ReleaseChannel(GuiCtrl, *){
 		'
 		WARNING:
 		Switching to the beta release channel may expose your macro to more bugs than normal. This can cause your macro to function unexpectedly.
-		
+
 		You will need to restart the macro to fetch beta updates (if any exist)
 
 		Only enable this feature if you know what you are doing!
@@ -8199,155 +7738,6 @@ nm_ReleaseChannel(GuiCtrl, *){
 
 ; MISC TAB
 ; ------------------------
-nm_BitterberryFeeder(*)
-{
-	if !GetRobloxHWND()
-	{
-		MsgBox "You must have Bee Swarm Simulator open to use this!", "Bitterberry Auto-Feeder", 0x40030 " T20"
-		return
-	}
-
-	script :=
-	(
-	'
-	#NoTrayIcon
-	#SingleInstance Force
-
-	#Include "%A_ScriptDir%\lib"
-	#Include "Gdip_All.ahk"
-	#Include "Gdip_ImageSearch.ahk"
-	#Include "Roblox.ahk"
-	#Include "nm_OpenMenu.ahk"
-	#Include "nm_InventorySearch.ahk"
-
-	CoordMode "Mouse", "Screen"
-	OnExit(ExitFunc)
-	pToken := Gdip_Startup()
-
-	bitmaps := Map()
-	bitmaps["itemmenu"] := Gdip_BitmapFromBase64("iVBORw0KGgoAAAANSUhEUgAAACcAAAAuAQAAAACD1z1QAAAAAnRSTlMAAHaTzTgAAAB4SURBVHjanc2hDcJQGAbAex9NQCCQyA6CqGMswiaM0lGACSoQDWn6I5A4zNnDiY32aCPbuoujA1rNUIsggqZRrgmGdJAd+qwN2YdDdEiPXUCgy3lGQJ6I8VK1ZoT4cQBjVa2tUAH/uTHwvZbcMWfClBduVK2i9/YB0wgl4MlLHxIAAAAASUVORK5CYII=")
-	bitmaps["questlog"] := Gdip_BitmapFromBase64("iVBORw0KGgoAAAANSUhEUgAAACoAAAAnAQAAAABRJucoAAAAAnRSTlMAAHaTzTgAAACASURBVHjajczBCcJAEEbhl42wuSUVmFjJphRL2dLGEuxAxQIiePCw+MswBRgY+OANMxgUoJG1gZj1Bd0lWeIIkKCrgBqjxzcfjxs4/GcKhiBXVyL7M0WEIZiCJVgDoJPPJUGtcV5ksWMHB6jCWQv0dl46ToxqzJZePHnQw9W4/QAf0C04CGYsYgAAAABJRU5ErkJggg==")
-	bitmaps["beemenu"] := Gdip_BitmapFromBase64("iVBORw0KGgoAAAANSUhEUgAAACsAAAAsAQAAAADUI3zVAAAAAnRSTlMAAHaTzTgAAACaSURBVHjadc5BDgIhDAXQT9U4y1m6G24inkyO4lGaOUm9AW7MzMY6HyQxJjaBFwotxdW3UAEjNhCc+/1z+mXGmgCH22Ti/S5bIRoXSMgtmTASBeOFsx6td/lDIgGIJ8Czl6kVRAguGL4mW9NcC8zJUjRvlCXXZH3kxiUYW+sBgewhRPq3exIwEOhYiZHl/nS3HdIBePQBlfvtDUnsNfflK46tAAAAAElFTkSuQmCC")
-	bitmaps["item"] := Gdip_BitmapFromBase64("iVBORw0KGgoAAAANSUhEUgAAAAMAAAAUAQMAAAByNRXfAAAAA1BMVEXU3dp/aiCuAAAAC0lEQVR42mMgEgAAACgAAU1752oAAAAASUVORK5CYII=")
-	bitmaps["bitterberry"] := Gdip_BitmapFromBase64("iVBORw0KGgoAAAANSUhEUgAAAG8AAAAbCAMAAABFqCGFAAAB11BMVEUbKjUcKzYdLDceLDceLTgfLjkgLzohMDoiMDsjMTwkMj0kMz0lND4mND8oNkApN0EqOEMrOUMsOkQtO0UuPEYvPUcwPkgyQEkzQUo0QUs1Q0w3RU44RU85Rk86SFE8SVM9SlM+S1Q/TFVATVZCT1hDUFlEUVlFUVpGU1xHVFxJVV5KVl9LV19NWWJPW2NRXWVSXmZUYGhVYWhWYWlXYmpXY2tbZm5cZ29daG9eanFibXRibnVkb3ZlcHdoc3ptd35ueX9veoBweoFzfYN0foR1f4V2gIZ4god6hIp7hYt+h41/iY6Aio+FjpSGj5SHkJWKk5iLlJmMlZqNlpqOl5uQmJ2QmZ2Rmp6Sm5+UnKCVnaGZoaWbo6ecpKigp6uhqKyjq66mrbCnrrGnr7Kor7OrsrWss7avtrmwt7myuLu2vL+4v8G5wMK6wMO8wsS+xMa/xcfAxsjBx8nDyMrEyszGzM3HzM7Izc/Jzs/Jz9DK0NHN0tPP1NXQ1dbR1tfS19jV2drX3NzY3N3Z3d7b4ODc4OHe4uLf4+Pg5OTg5eXi5ubj5+fm6urn6+vo7Ovp7ezq7e3r7u7r7+7s8O/t8fDu8fHv8vHw8/Lx9PPx9fTy9fTz9vX09/ZX5XClAAACKElEQVR42u3W61NMYQDH8W9iu7uEhAhJURIphYRci0QiFXKJXAttQnIPXdVWK/3+WHvK6dnZfaY3O443fm9+L34zz2fmzDPnHORt+O/9BS8HJ6mlL2Xys6XJlCVTLbUxepDQJaln9b5ZSXs4J7dsKeZIzB45kvzpRY6XHYLcsiU/Ju+YpOHD8NEdPPDUD8+kL52dwcW9K2kF3cazzqYX8d5Ar9QMQ7qMk/o/JU3WZfnWnx2RVEpWPLSFvJ1FKekVvZIss9v10C9JfXAy0hsswTdu937tx0nepHMgkDCifHPFLLPbn5dQI0k18NpyX05r3ot8nq2sejz+dCVNcwfeDAwq5CW1TzzPZLttNl3CmqA0k0G+or3kd7J7uTRIqqNw7oFJcrwKSbfhvWU2fRfuSw+h1eKxdsjqBeKYT6pz0G4Z7yt0WGbTkys4IFWSPKpwr1rSjzPQbPW+4SYY4U1Dm3V2WyeIHxhOpEpRnoJJnLJ6E3BJ84nwQlS7bTaeHxquwwuLN5XIeRmvVgu1iTJJ09FeB7wys83TNjYXslXR3mg1+Be8XeTe8bt1gbgbga6Msu5wL+lWoG8L62ZkZpt3FeCa/f15VAteLfDJrYkdOFn+NtybS9w9ycw27/tS8A1ZvGXZjTPGGzuYvNfUaM0GX2bVB5mDqgoOFaWkFT+SrLPxVA6VXn5vG+GJl14eG2c99Hrgojz0jhM/4KE3lkK5PPRa4cG/+x/8DdlCsT+3EwaSAAAAAElFTkSuQmCC")
-	bitmaps["feed"] := Gdip_BitmapFromBase64("iVBORw0KGgoAAAANSUhEUgAAADwAAAAUAQMAAADrzcxqAAAABlBMVEUAAAD3//lCqWtQAAAAAXRSTlMAQObYZgAAAE1JREFUeNqNzbENwCAMRNHfpYxLSo/ACB4pG8SjMkImIAiwRIe46lX3+QtzAcE5wQ1cHeKQHhw10EwFwISK6YAvvCVg7LBamuM5fRGFBk/MFx8u1mbtAAAAAElFTkSuQmCC")
-	bitmaps["greensuccess"] := Gdip_BitmapFromBase64("iVBORw0KGgoAAAANSUhEUgAAAA4AAAALCAYAAABPhbxiAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAAhdEVYdENyZWF0aW9uIFRpbWUAMjAyMzowMzowOCAxNToyMzo1N/c+ABwAAAAdSURBVChTY3T+H/6fgQzABKVJBqMa8YDhr5GBAQBwxAKu5PiUjAAAAA5lWElmTU0AKgAAAAgAAAAAAAAA0lOTAAAAAElFTkSuQmCC")
-	#Include "%A_ScriptDir%\nm_image_assets\offset\bitmaps.ahk"
-
-	if (MsgBox("BITTERBERRY AUTO FEEDER v0.2 by anniespony#8135``nMake sure BEE SLOT TO MUTATE is always visible``nDO NOT MOVE THE SCREEN OR RESIZE WINDOW FROM NOW ON.``nMAKE SURE BEE IS RADIOACTIVE AT ALL TIMES!", "Bitterberry Auto-Feeder v0.2", 0x40001) = "Cancel")
-		ExitApp
-
-	bitterberrynos := InputBox("Enter the amount of bitterberry used each time", "How many bitterberry?", "w320 h180 T60").Value
-	if IsInteger(bitterberrynos) {
-		if (bitterberrynos > 30)
-			if (MsgBox("You have entered " bitterberrynos " which is more than 30.``nAre you sure?", "Bitterberry Auto-Feeder v0.2", 0x40034) = "No")
-				ExitApp
-	} else {
-		MsgBox "You must enter a number for Bitterberries!!``nStopping Feeder!", "Bitterberry Auto-Feeder v0.2", 0x40010
-		ExitApp
-	}
-
-	if (MsgBox("After dismissing this message,``nleft click ONLY once on BEE SLOT", "Bitterberry Auto-Feeder v0.2", 0x40001) = "Cancel")
-		ExitApp
-
-	hwnd := GetRobloxHWND()
-	ActivateRoblox()
-	GetRobloxClientPos(hwnd)
-	offsetY := GetYOffset(hwnd, &offsetfail)
-	if (offsetfail = 1) {
-		MsgBox "Unable to detect in-game GUI offset!``nStopping Feeder!``n``nThere are a few reasons why this can happen, including:``n - Incorrect graphics settings``n - Your `'Experience Language`' is not set to English``n - Something is covering the top of your Roblox window``n``nJoin our Discord server for support and our Knowledge Base post on this topic (Unable to detect in-game GUI offset)!", "WARNING!!", "0x40030"
-		ExitApp
-	}
-
-	StatusBar := Gui("-Caption +E0x80000 +AlwaysOnTop +ToolWindow -DPIScale")
-	StatusBar.Show("NA")
-	hbm := CreateDIBSection(windowWidth, windowHeight), hdc := CreateCompatibleDC(), obm := SelectObject(hdc, hbm)
-	G := Gdip_GraphicsFromHDC(hdc), Gdip_SetSmoothingMode(G, 2), Gdip_SetInterpolationMode(G, 2)
-	Gdip_FillRectangle(G, pBrush := Gdip_BrushCreateSolid(0x60000000), -1, -1, windowWidth+1, windowHeight+1), Gdip_DeleteBrush(pBrush)
-	UpdateLayeredWindow(StatusBar.Hwnd, hdc, windowX, windowY, windowWidth, windowHeight)
-
-	KeyWait "LButton", "D" ; Wait for the left mouse button to be pressed down.
-	MouseGetPos &beeX, &beeY
-	Gdip_GraphicsClear(G), Gdip_FillRectangle(G, pBrush := Gdip_BrushCreateSolid(0xd0000000), -1, -1, windowWidth+1, 38), Gdip_DeleteBrush(pBrush)
-	Gdip_TextToGraphics(G, "Mutating... Right Click or Shift to Stop!", "x0 y0 cffff5f1f Bold Center vCenter s24", "Tahoma", windowWidth, 38)
-	UpdateLayeredWindow(StatusBar.Hwnd, hdc, windowX, windowY, windowWidth, 38)
-	SelectObject(hdc, obm), DeleteObject(hbm), DeleteDC(hdc), Gdip_DeleteGraphics(G)
-	try
-	{
-		Hotkey "Shift", ExitFunc, "On"
-		Hotkey "RButton", ExitFunc, "On"
-		Hotkey "F11", ExitFunc, "On"
-	}
-	Sleep 250
-
-	Loop
-	{
-		if ((pos := nm_InventorySearch("bitterberry", "down", , , , (A_Index = 1) ? 40 : 4)) = 0)
-		{
-			MsgBox "You ran out of Bitterberries!", "Bitterberry Auto-Feeder v0.2", 0x40010
-			break
-		}
-		GetRobloxClientPos(hwnd)
-
-		SendEvent "{Click " windowX+pos[1] " " windowY+pos[2] " 0}"
-		Send "{Click Down}"
-		Sleep 100
-		SendEvent "{Click " beeX " " beeY " 0}"
-		Sleep 100
-		Send "{Click Up}"
-		Loop 10
-		{
-			Sleep 100
-			pBMScreen := Gdip_BitmapFromScreen(windowX+(54*windowWidth)//100-300 "|" windowY+offsetY+(46*windowHeight)//100-59 "|250|100")
-			if (Gdip_ImageSearch(pBMScreen, bitmaps["feed"], &pos, , , , , 2, , 2) = 1)
-			{
-				Gdip_DisposeImage(pBMScreen)
-				SendEvent "{Click " windowX+(54*windowWidth)//100-300+SubStr(pos, 1, InStr(pos, ",")-1)+140 " " windowY+offsetY+(46*windowHeight)//100-59+SubStr(pos, InStr(pos, ",")+1)+5 "}" ; Click Number
-				Sleep 100
-				Loop StrLen(bitterberrynos)
-				{
-					SendEvent "{Text}" SubStr(bitterberrynos, A_Index, 1)
-					Sleep 100
-				}
-				SendEvent "{Click " windowX+(54*windowWidth)//100-300+SubStr(pos, 1, InStr(pos, ",")-1) " " windowY+offsetY+(46*windowHeight)//100-59+SubStr(pos, InStr(pos, ",")+1) "}" ; Click Feed
-				break
-			}
-			Gdip_DisposeImage(pBMScreen)
-			if (A_Index = 10)
-				continue 2
-		}
-		Sleep 750
-
-		pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-295 "|" windowY+offsetY+((4*windowHeight)//10 - 15) "|150|50")
-		if (Gdip_ImageSearch(pBMScreen, bitmaps["greensuccess"], , , , , , 20) = 1) {
-			if (MsgBox("SUCCESS!!!!``nKeep this?", "Bitterberry Auto-Feeder v0.2", 0x40024) = "Yes")
-			{
-				Gdip_DisposeImage(pBMScreen)
-				break
-			}
-			else
-			{
-				ActivateRoblox()
-				SendEvent "{Click " windowX + (windowWidth//2 - 132) " " windowY + offsetY + ((4*windowHeight)//10 - 150) "}" ; Close Bee
-			}
-		}
-		Gdip_DisposeImage(pBMScreen)
-	}
-	ExitApp
-
-	ExitFunc(*)
-	{
-		try StatusBar.Destroy()
-		try Gdip_Shutdown(pToken)
-		ExitApp
-	}
-	'
-	)
-
-	shell := ComObject("WScript.Shell")
-	exec := shell.Exec('"' exe_path64 '" /script /force *')
-	exec.StdIn.Write(script), exec.StdIn.Close()
-}
 nm_BasicEggHatcher(*)
 {
 	if !GetRobloxHWND()
@@ -8361,30 +7751,32 @@ nm_BasicEggHatcher(*)
 	'
 	#NoTrayIcon
 	#SingleInstance Force
+  #Warn VarUnset, Off
 
 	#Include "%A_ScriptDir%\lib"
+	#Include "data\InventoryQueries.ahk"
 	#Include "Gdip_All.ahk"
 	#Include "Gdip_ImageSearch.ahk"
 	#Include "Roblox.ahk"
 	#Include "nm_OpenMenu.ahk"
+	#Include "OCRInit.ahk"
 	#Include "nm_InventorySearch.ahk"
 
 	CoordMode "Mouse", "Screen"
 	OnExit(ExitFunc)
 	pToken := Gdip_Startup()
+	if !(OCREngine := OCRInit())
+		ExitApp
 
 	bitmaps := Map()
 	bitmaps["itemmenu"] := Gdip_BitmapFromBase64("iVBORw0KGgoAAAANSUhEUgAAACcAAAAuAQAAAACD1z1QAAAAAnRSTlMAAHaTzTgAAAB4SURBVHjanc2hDcJQGAbAex9NQCCQyA6CqGMswiaM0lGACSoQDWn6I5A4zNnDiY32aCPbuoujA1rNUIsggqZRrgmGdJAd+qwN2YdDdEiPXUCgy3lGQJ6I8VK1ZoT4cQBjVa2tUAH/uTHwvZbcMWfClBduVK2i9/YB0wgl4MlLHxIAAAAASUVORK5CYII=")
 	bitmaps["questlog"] := Gdip_BitmapFromBase64("iVBORw0KGgoAAAANSUhEUgAAACoAAAAnAQAAAABRJucoAAAAAnRSTlMAAHaTzTgAAACASURBVHjajczBCcJAEEbhl42wuSUVmFjJphRL2dLGEuxAxQIiePCw+MswBRgY+OANMxgUoJG1gZj1Bd0lWeIIkKCrgBqjxzcfjxs4/GcKhiBXVyL7M0WEIZiCJVgDoJPPJUGtcV5ksWMHB6jCWQv0dl46ToxqzJZePHnQw9W4/QAf0C04CGYsYgAAAABJRU5ErkJggg==")
 	bitmaps["beemenu"] := Gdip_BitmapFromBase64("iVBORw0KGgoAAAANSUhEUgAAACsAAAAsAQAAAADUI3zVAAAAAnRSTlMAAHaTzTgAAACaSURBVHjadc5BDgIhDAXQT9U4y1m6G24inkyO4lGaOUm9AW7MzMY6HyQxJjaBFwotxdW3UAEjNhCc+/1z+mXGmgCH22Ti/S5bIRoXSMgtmTASBeOFsx6td/lDIgGIJ8Czl6kVRAguGL4mW9NcC8zJUjRvlCXXZH3kxiUYW+sBgewhRPq3exIwEOhYiZHl/nS3HdIBePQBlfvtDUnsNfflK46tAAAAAElFTkSuQmCC")
 	bitmaps["item"] := Gdip_BitmapFromBase64("iVBORw0KGgoAAAANSUhEUgAAAAMAAAAUAQMAAAByNRXfAAAAA1BMVEXU3dp/aiCuAAAAC0lEQVR42mMgEgAAACgAAU1752oAAAAASUVORK5CYII=")
-	bitmaps["basicegg"] := Gdip_BitmapFromBase64("iVBORw0KGgoAAAANSUhEUgAAAGIAAAAaCAMAAAB7CnmQAAABuVBMVEUbKjUdLDceLDceLTgfLjkgLzohMDoiMDsjMTwkMj0lND4nNUAoNkApOEIqOEMrOUMsOkQtO0UuPEYvPEYvPUcwPkgxP0kyQEkzQUo0QUs1Qkw2RE03RU44RU85Rk86SFE7SVI8SVNATVZEUVlGUltGU1xKVl9LV19MWWFPW2NQXGRRXWVVYWhWYWlXYmpXY2tdaXBeanFga3JhbHNibXRibnVjbnVkb3ZmcXhncnhoc3ppdHtqdXtsdn1td35ueX9veoBweoFzfYN0foR1f4V2gIZ3gYd4god6hIp+h42Ci5GFjpSGj5SIkZaJkpePl5yQmJ2VnaGWnqKZoaWaoqabo6ecpKidpamfp6qjq66mrbCnr7Kor7Ots7avtrmwt7m1vL63vcC+xMa/xcfAxsjBx8nCyMnDyMrEyszFy8zGzM3HzM7Izc/Jzs/Jz9DN0tPQ1dbR1tfS19jT2NjU2NnV2drV2tvW29zY3N3Z3d7a39/c4OHe4uLg5OTg5eXi5ubj5+fl6ejm6enm6uro7Ovp7ezq7e3r7u7r7+7s8O/t8fDu8fHv8vHw8/Lx9PPx9fTy9fTz9vX09/Y9aLFlAAACKklEQVR42u3Ta1MSUQDG8cfiVmZBUoqmBhVkRtj9JkmoSRGmlbZadiG6mXnpSmG6QWlqCDyfuNlYTu3sMsNM6zufV/9X5zc7Zw+46cMWUTvhg7KdoenNJgDbU1bZa9fxEvXzQt2zWgn4WGVTzs7/JSIkc+eBNGubIKJq1UZwHkiRfHm5xdI8mOW/yySTeTOIWeANmd4GZQdzJJOd9Q1d4wVyBJBJyv0t1v3nZoyJwu1DDncEkDStIZaCsK6QHDgQH+sGhsgndVAWrhDf2qHM8cKQCKM8SbSGUDdIkqt5stiGIHkS/uzHIW+6QtxA3f21lNOaoPa6ZaWfA+GFhR5AEm1A7HhLkp/ONmxvqkeAjMDzuMgSK8Q+nCY5vUQjIgbnL/IrIIk2IOCWyczecvvJd7sAT2K5QqwAd6pf9wl0Uz1WbS0RJbkcA0bIa2ifXf/QoRD8fNEKtM6pRBp4UJ3wo1c9VrSOYN6BAfIwxkge+UOQi3EbAjV9RRdOqceK1hPrdsSVw28JYoPkKPBTcxevFg2JCJqK6rFq64nvUWCK7IcrlbtrU4gJz/gPuQeODe0fZUkYEY+A69nMBUASbXTdvSS/iOuWG8t1U7yLNt27UBciS0G1JdE6wuIdLlAxrrjtR6+GYqQc99ldxyb593X3NVvdZ2ZoRHA13mFtvARIogVh6uaBh5o2nxgG5jRtOvF+N1oLmjabmNwDjGradOIe0Kdp84m1wERJ378B3+p4iisaatgAAAAASUVORK5CYII=")
-	bitmaps["royaljelly"] := Gdip_BitmapFromBase64("iVBORw0KGgoAAAANSUhEUgAAAGwAAAAcCAMAAACzmqo+AAAB+FBMVEUbKjUcKzYdLDceLDceLTgfLjkgLzohMDoiMDsjMTwkMj0kMz0lND4mND8nNUAoNkApN0EpOEIqOEMrOUMsOkQtO0UuPEYvPEYvPUcwPkgyQEkzQUo0QUs1Qkw1Q0w3RU44RU85Rk86SFE7SVI8SVM+S1Q/TFVDUFlEUVlFUVpGUltGU1xIVV1KVl9LV19MWWFPW2NWYWlXYmpXY2tbZm5cZ29daG9daXBga3JibXRibnVlcHdpdHttd35weoFxe4FyfIJzfYN0foR1f4V2gIZ3gYd4god5goh6hIp7hYt8hot+h41/iI6Aio+BipCCi5GFjpSFjpOGj5SHkJWIkZaJkpeKk5iKk5eLlJmMlZqNlpqPl5yQmJ2QmZ2Rmp6Sm5+UnKCVnaGaoqabo6ecpKigp6ujq66kq6+lrLCor7Ots7avtrmwt7mxt7qyuLu1vL62vL+3vcC5wMK6wMO8wsS9w8W/xcfAxsjDyMrDycvEyszGzM3HzM7Jzs/K0NHL0NLN0tPO09TP1NXQ1dbR1tfS19jT2NjV2drV2tvW29zX3NzY3N3a39/b4ODc4OHd4eLe4uLf4+Pg5OTg5eXi5ubj5+fk6Ojm6enm6urn6+vo7Ovp7ezq7e3r7u7r7+7s8O/t8fDu8fHv8vHw8/Lx9fTy9fTz9vX09/a7z3nGAAACf0lEQVR42u3W+VOMcQDH8Y9KVkUUkXQqJEqH0OWokHLlzplyRSgJFZWjnEmOtqhWx77/TbNPzHeenbZtZk3GjPcPO7O73/m8dvZ5fnjEPKb/2L+IpcqTI+sBc6s9d2RuR8xBb0wKaWEuXZe+Y69Beul9ZPrVJ6Z1bvBf7eyYOVI7M7YHGMiROucLo0tqwmdtRfEL4/YN/insmfQC+FyW4EiqGIRT1nvr81LeBk//0c5ZMFd1UujaiiEbZlsx2NBOpQMD8fKU8pX3QaoEqJSeQlni0frt0knf2FSOPKW7bJhtReYGWfwEKFdks6txsY5AtmImYDJWGcDYBEwlKds3Vqfo5pGWKF2yYbYVgwV1A1NLdBo4qFVwU7oF96Q64HXB8pA1S5XpG9ugGqBamXbMrJhr1ig1Ax+kx1jfDeNapm1QqLBh6IuR1Raf2NgCTRdhx8yKwcajVAR0Sr1Ah/QK9iq43+lQMVCu5K4fvSm+sZ4B/W7ChpkVg7Fb4SPwUWoDmqxz7VJNvfQI2KR6IMMbw9kHcE3qH5XOznjrmxWDtUo3wB3965rFA6xXSqbSsJhzM2CTu8K2TgIlWuEmWXnAuB2zrRjMHa9s4LAi7rpuO6Z/5UVJugxQqpUPnVcWeWHsl3b0OOtCVAXHteDqWGtsXpsXZlYMxiEF9YMzTZ7SRwA+hUihXwDezXyDuApktXkURjfKU+Rzb8ysGKxbugAMVyU7Uo+NYpUvFYKlFa92ZJXkHrBjuBuyYxelnrCOD1cmhMYVv8EbMytits5L9wkks+IfS1eimwAyK/6xDukMgWRW/GMlCu4ngMyKf+xbuPIJJLPiH6uT7hBAZuVvPMr9BDBOM9MqS26gAAAAAElFTkSuQmCC")
-	bitmaps["giftedstar"] := Gdip_CreateBitmap(8,8), G := Gdip_GraphicsFromImage(bitmaps["giftedstar"]), Gdip_GraphicsClear(G,0xffffac33), Gdip_DeleteGraphics(G)
-	bitmaps["yes"] := Gdip_BitmapFromBase64("iVBORw0KGgoAAAANSUhEUgAAAB0AAAAPAQMAAAAiQ1bcAAAABlBMVEUAAAD3//lCqWtQAAAAAXRSTlMAQObYZgAAAFZJREFUeAEBSwC0/wDDAAfAAEIACGAAfgAQMAA8ABAQABgAIAgAGAAgCAAYACAYABgAP/gAGAAgAAAYAAAAABgAIAAAGAAwAAAYADAAABgAGDAAGAAP4FGfB+0KKAbEAAAAAElFTkSuQmCC")
 	#Include "%A_ScriptDir%\nm_image_assets\offset\bitmaps.ahk"
 	common := Gdip_CreateBitmap(1,4), G := Gdip_GraphicsFromImage(common), Gdip_GraphicsClear(G,0xffae792f), Gdip_DeleteGraphics(G)
 	mythic := Gdip_CreateBitmap(2,2), G := Gdip_GraphicsFromImage(mythic), Gdip_GraphicsClear(G,0xffbda4ff), Gdip_DeleteGraphics(G)
+	bitmaps["giftedstar"] := Gdip_CreateBitmap(8,8), G := Gdip_GraphicsFromImage(bitmaps["giftedstar"]), Gdip_GraphicsClear(G,0xffffac33), Gdip_DeleteGraphics(G)
 	if (MsgBox("WELCOME TO THE BASIC BEE REPLACEMENT PROGRAM!!!!!``nMade by anniespony#8135``n``nMake sure BEE SLOT TO CHANGE is always visible``nDO NOT MOVE THE SCREEN OR RESIZE WINDOW FROM NOW ON.``nMAKE SURE AUTO-JELLY IS DISABLED!!", "Basic Bee Replacement Program", 0x40001) = "Cancel")
 		ExitApp
 
@@ -8481,20 +7873,26 @@ nm_BasicEggHatcher(*)
 	}
 	YesButton(){
 		pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-250 "|" windowY+windowHeight//2-52 "|500|150")
-		if (Gdip_ImageSearch(pBMScreen, bitmaps["yes"], &pos, , , , , 2, , 2) = 1)
-		{
+		try result := OCREngine.ReadFromGpBitmap(pBMScreen)
+		catch {
+			return 0
+		} else {
+			for word in result.Words {
+				if word.Text = "Yes" {
+					SendEvent "{Click " windowX+windowWidth//2-250+word.X " " windowY+windowHeight//2-52+word.Y "}"
+					return 1
+				}
+			}
+		} finally {
 			Gdip_DisposeImage(pBMScreen)
-			SendEvent "{Click " windowX+windowWidth//2-250+SubStr(pos, 1, InStr(pos, ",")-1) " " windowY+windowHeight//2-52+SubStr(pos, InStr(pos, ",")+1) "}"
-			return 1
 		}
-		Gdip_DisposeImage(pBMScreen)
 		return 0
 	}
 	ExitApp
 
 	ExitFunc(*)
 	{
-		try Gdip_DisposeImage(common), Gdip_DisposeImage(mythic)
+		try Gdip_DisposeImage(common), Gdip_DisposeImage(mythic), Gdip_DisposeImage(bitmaps["giftedstar"])
 		try StatusBar.Destroy()
 		try Gdip_Shutdown(pToken)
 		ExitApp
@@ -9099,6 +8497,7 @@ blc_mutations(*) {
 	#include %A_ScriptDir%\lib\Roblox.ahk
 	#include %A_ScriptDir%\lib\Gdip_ImageSearch.ahk
 	#include %A_ScriptDir%\lib\ErrorHandling.ahk
+	#include %A_ScriptDir%\lib\LevenshteinDistance.ahk
 	;==================================
 	SendMode("Event")
 	CoordMode(`'Pixel`', `'Screen`')
@@ -9177,6 +8576,37 @@ blc_mutations(*) {
 				Vector: 0,
 				selectAll: 0
 			},
+			ssa: {
+				mainPassive: "Pop Star",
+				PopStarCheck: 0,
+				ScorchStarCheck: 0,
+				GummyStarCheck: 0,
+				GuidingStarCheck: 0,
+				StarSawCheck: 0,
+				StarShowerCheck: 0,
+				PollenCheck: 0,
+				WhitePollenCheck: 0,
+				RedPollenCheck: 0,
+				BluePollenCheck: 0,
+				ConvertRateCheck: 0,
+				CriticalChanceCheck: 0,
+				InstantConversionCheck: 0,
+				BeeAbilityRateCheck: 0,
+				BeeGatherPollenCheck: 0,
+				DoublePassiveCheck: 0,
+				PollenMin: 0,
+				WhitePollenMin: 0,
+				RedPollenMin: 0,
+				BluePollenMin: 0,
+				ConvertRateMin: 0,
+				CriticalChanceMin: 0,
+				InstantConversionMin: 0,
+				BeeAbilityRateMin: 0,
+				BeeGatherPollenMin: 0,
+				ssaAdvanced: 0,
+				ssaSafety: 0,
+				HoneyLimit: "5"
+			},
 			GUI : {
 				xPos: A_ScreenWidth//2-w//2,
 				yPos: A_ScreenHeight//2-h//2
@@ -9229,21 +8659,137 @@ blc_mutations(*) {
 		{name:"mythicStop", text: "Stop on mythics"},
 		{name:"giftedStop", text: "Stop on gifteds"}
 	]
+	ssaStartY := 60, ssaRowH := 28
+	ssaMainX := 10, ssaSideX := 160, ssaStatsX := 310
+	ssaToggleW := 40, ssaToggleH := 18, ssaIconSize := 18, ssaIconOffset := 42
+	ssaLabelOffset := 60, ssaLabelWidth := 90, ssaStatsLabelWidth := 130
+	ssaMainPassives := [
+		{name:"ssaMainPopStar", text:"Pop Star"},
+		{name:"ssaMainScorchStar", text:"Scorch Star"},
+		{name:"ssaMainGummyStar", text:"Gummy Star"},
+		{name:"ssaMainStarShower", text:"Star Shower"},
+		{name:"ssaMainGuidingStar", text:"Guiding Star"},
+		{name:"ssaMainStarSaw", text:"Star Saw"}
+	]
+	ssaSidePassives := [
+		{name:"PopStarCheck", text:"Pop Star"},
+		{name:"ScorchStarCheck", text:"Scorch Star"},
+		{name:"GummyStarCheck", text:"Gummy Star"},
+		{name:"StarShowerCheck", text:"Star Shower"},
+		{name:"GuidingStarCheck", text:"Guiding Star"},
+		{name:"StarSawCheck", text:"Star Saw"}
+	]
+	ssaStats := [
+		{select:"WhitePollenCheck", min:"WhitePollenMin", key:"white", text:"White Pollen"},
+		{select:"RedPollenCheck", min:"RedPollenMin", key:"red", text:"Red Pollen"},
+		{select:"BluePollenCheck", min:"BluePollenMin", key:"blue", text:"Blue Pollen"},
+		{select:"PollenCheck", min:"PollenMin", key:"pollen", text:"Pollen"},
+		{select:"ConvertRateCheck", min:"ConvertRateMin", key:"convert", text:"Convert Rate"},
+		{select:"CriticalChanceCheck", min:"CriticalChanceMin", key:"critical", text:"Critical Chance"},
+		{select:"InstantConversionCheck", min:"InstantConversionMin", key:"instant", text:"Instant Conversion"},
+		{select:"BeeAbilityRateCheck", min:"BeeAbilityRateMin", key:"ability", text:"Bee Ability Rate"},
+		{select:"BeeGatherPollenCheck", min:"BeeGatherPollenMin", key:"gath", text:"Bee Gather Pollen"}
+	]
+	ssaExtras := [
+		{name:"DoublePassiveCheck", text:"Double Passive (500b)"}
+	]
+	ssaHoneyLabel := "Honey Limit (T)"
+	ssaHoneyEditW := 60
+	ssaHoneyEditH := 20
+	ssaExtrasY := ssaStartY + (ssaRowH * ssaMainPassives.Length) + 12
+	ssaHoneyY := ssaExtrasY + (ssaRowH * ssaExtras.Length)
+	ssaHoneyEditX := ssaMainX
+	ssaHoneyEditY := ssaHoneyY - 2
+	ssaHoneyLabelX := ssaHoneyEditX + ssaHoneyEditW + 12
+	ssaHoneyLabelY := ssaHoneyEditY
+	ssaHoneyLabelWidth := 150
+	ssaStatsInputW := 36
+	ssaStatsInputH := 18
+	ssaStatsInputYOffset := 0
+	ssaStatPending := Map()
+	ssaStatUpdating := Map()
+	ssaAdvToggleW := 34
+	ssaAdvToggleH := 14
+	ssaAdvX := ssaHoneyEditX
+	ssaAdvY := ssaHoneyEditY + ssaHoneyEditH + 10
+	ssaSafetyX := ssaAdvX
+	ssaSafetyY := ssaAdvY + ssaAdvToggleH + 8
+	HoneyLimitRemainingB := 0
+	HoneyLimitBase := ""
+	ssaMainLookup := Map(
+		"ssaMainPopStar", "Pop Star",
+		"ssaMainScorchStar", "Scorch Star",
+		"ssaMainGummyStar", "Gummy Star",
+		"ssaMainStarShower", "Star Shower",
+		"ssaMainGuidingStar", "Guiding Star",
+		"ssaMainStarSaw", "Star Saw")
+	ssaIconMap := Map(
+		"Pop Star", "ssa_popstar",
+		"Scorch Star", "ssa_scorchstar",
+		"Gummy Star", "ssa_gummystar",
+		"Star Shower", "ssa_starshower",
+		"Guiding Star", "ssa_guidingstar",
+		"Star Saw", "ssa_starsaw",
+		"Pollen", "ssa_pollen",
+		"White Pollen", "ssa_whitepollen",
+		"Red Pollen", "ssa_redpollen",
+		"Blue Pollen", "ssa_bluepollen",
+		"Convert Rate", "ssa_convertrate",
+		"Critical Chance", "ssa_criticalchance",
+		"Instant Conversion", "ssa_instantconversion",
+		"Bee Ability Rate", "ssa_beeabilityrate",
+		"Bee Gather Pollen", "ssa_beepollen")
+	ssaStatMinLookup := Map(
+		"PollenCheck", "PollenMin",
+		"WhitePollenCheck", "WhitePollenMin",
+		"RedPollenCheck", "RedPollenMin",
+		"BluePollenCheck", "BluePollenMin",
+		"ConvertRateCheck", "ConvertRateMin",
+		"CriticalChanceCheck", "CriticalChanceMin",
+		"InstantConversionCheck", "InstantConversionMin",
+		"BeeAbilityRateCheck", "BeeAbilityRateMin",
+		"BeeGatherPollenCheck", "BeeGatherPollenMin")
 	getConfig()
+	SSA_NormalizeSidePassives()
+	SSA_MigrateStatMins()
+	SSA_NormalizeStatChecks()
+	SSA_EnforceStatMax()
+	if !RegExMatch(HoneyLimit, "^\d+$")
+		HoneyLimit := "5"
 	(bitmaps := Map()).CaseSense:=0
 	#Include .\nm_image_assets\mutator\bitmaps.ahk
 	#include .\nm_image_assets\mutatorgui\bitmaps.ahk
 	#include .\nm_image_assets\offset\bitmaps.ahk
+	try bitmaps["birb"] := Gdip_CreateBitmapFromFile(".\nm_image_assets\birb.ico")
+	ssaIconFiles := Map(
+		"ssa_popstar", ".\nm_image_assets\ssa_gui\PopStar.png",
+		"ssa_scorchstar", ".\nm_image_assets\ssa_gui\ScorchStar.png",
+		"ssa_gummystar", ".\nm_image_assets\ssa_gui\GummyStar.png",
+		"ssa_starshower", ".\nm_image_assets\ssa_gui\StarShower.png",
+		"ssa_guidingstar", ".\nm_image_assets\ssa_gui\GuidingStar.png",
+		"ssa_starsaw", ".\nm_image_assets\ssa_gui\StarSaw.png",
+		"ssa_whitepollen", ".\nm_image_assets\ssa_gui\WhitePollen.png",
+		"ssa_redpollen", ".\nm_image_assets\ssa_gui\RedPollen.png",
+		"ssa_bluepollen", ".\nm_image_assets\ssa_gui\BluePollen.png",
+		"ssa_convertrate", ".\nm_image_assets\ssa_gui\ConvertRate.png",
+		"ssa_criticalchance", ".\nm_image_assets\ssa_gui\CriticalChance.png",
+		"ssa_instantconversion", ".\nm_image_assets\ssa_gui\InstantConversion.png",
+		"ssa_beeabilityrate", ".\nm_image_assets\ssa_gui\BeeAbilityRate.png",
+		"ssa_beepollen", ".\nm_image_assets\ssa_gui\BeePollen.png",
+		"ssa_pollen", ".\nm_image_assets\ssa_gui\Pollen.png")
+	for name, path in ssaIconFiles
+		try bitmaps[name] := Gdip_CreateBitmapFromFile(path)
 	startGui() {
 		global
 		local i,j,y,hBM,x
-		(mgui := Gui("+E" (0x00080000) " +OwnDialogs -Caption -DPIScale", "Auto-Jelly")).OnEvent("Close", ExitApp)
+		(mgui := Gui("+E" (0x00080000) " +OwnDialogs -Caption -DPIScale", "Auto-Jelly")).OnEvent("Close", (*) => ExitApp())
 		mgui.Show()
 		for i, j in [
 			{name:"move", options:"x0 y0 w" w " h36"},
 			{name:"selectall", options:"x" w-330 " y220 w40 h18"},
 			{name:"mutations", options:"x" w-170 " y220 w40 h18"},
 			{name:"close", options:"x" w-40 " y5 w28 h28"},
+			{name:"mode", options:"x" w-72 " y7 w24 h24"},
 			{name:"roll", options:"x10 y" h-42 " w" w-56 " h30"},
 			{name:"help", options:"x" w-40 " y" h-42 " w28 h28"}
 		]
@@ -9260,6 +8806,45 @@ blc_mutations(*) {
 			x := 10 + (w-12)/extrasettings.length * (i-1), y:=(316+h-42)//2-10
 			mgui.AddText("v" j.name " x" x " y" y " w40 h18")
 		}
+		for i, j in ssaMainPassives {
+			y := ssaStartY + (A_Index-1) * ssaRowH
+			mgui.AddText("v" j.name " x" ssaMainX " y" y " w140 h24")
+		}
+		for i, j in ssaSidePassives {
+			y := ssaStartY + (A_Index-1) * ssaRowH
+			mgui.AddText("v" j.name " x" ssaSideX " y" y " w140 h24")
+		}
+		for i, j in ssaStats {
+			y := ssaStartY + (A_Index-1) * ssaRowH
+			mgui.AddText("v" j.select " x" ssaStatsX " y" y " w170 h24")
+		}
+		mgui.AddText("vssaAdvanced x" ssaAdvX " y" ssaAdvY " w120 h16")
+		mgui.AddText("vssaSafety x" ssaSafetyX " y" ssaSafetyY " w120 h16")
+		for i, j in ssaExtras {
+			y := ssaExtrasY + (A_Index-1) * ssaRowH
+			mgui.AddText("v" j.name " x" ssaMainX " y" y " w260 h24")
+		}
+		honeyGui := Gui("-Caption +ToolWindow +Owner" mgui.hwnd)
+		honeyGui.BackColor := "262832"
+		honeyGui.SetFont("s11", "Comic Sans MS")
+		honeyEdit := honeyGui.AddEdit("vHoneyLimitInput x0 y0 w" ssaHoneyEditW " h" ssaHoneyEditH " -Border -E0x200 Number Center")
+		honeyEdit.Opt("Background262832 cFEC6DF")
+		honeyEdit.Value := HoneyLimit
+		honeyEdit.OnEvent("Change", HoneyLimitChanged)
+		honeyGui.SetFont()
+		ssaStatsInputs := Map()
+		for i, j in ssaStats {
+			statGui := Gui("-Caption +ToolWindow +Owner" mgui.hwnd)
+			statGui.BackColor := "262832"
+			statGui.SetFont("s10", "Comic Sans MS")
+			statEdit := statGui.AddEdit("v" j.min "Input x0 y0 w" ssaStatsInputW " h" ssaStatsInputH " -Border -E0x200 Number Center")
+			statEdit.Opt("Background262832 cFEC6DF")
+			statEdit.Value := (%j.min% > 0) ? %j.min% : ""
+			statEdit.OnEvent("Change", SSAStatMinChanged.Bind(j.min))
+			statEdit.OnEvent("LoseFocus", SSA_ProcessPendingStats)
+			statGui.SetFont()
+			ssaStatsInputs[j.min] := statGui
+		}
 		hBM := CreateDIBSection(w, h)
 		hDC := CreateCompatibleDC()
 		SelectObject(hDC, hBM)
@@ -9271,9 +8856,35 @@ blc_mutations(*) {
 		hovercontrol := ""
 		DrawGUI()
 	}
+	SetModeVisibility() {
+		global
+		showJelly := (guiMode = "jelly")
+		mgui["selectall"].Visible := showJelly
+		mgui["mutations"].Visible := showJelly
+		for i, j in beeArr
+			mgui[j].Visible := showJelly
+		for i, j in mutationsArr
+			mgui[j.name].Visible := showJelly
+		for i, j in extrasettings
+			mgui[j.name].Visible := showJelly
+		for i, j in ssaMainPassives
+			mgui[j.name].Visible := !showJelly
+	for i, j in ssaSidePassives
+		mgui[j.name].Visible := !showJelly
+	for i, j in ssaStats
+		mgui[j.select].Visible := !showJelly
+	for i, j in ssaExtras
+		mgui[j.name].Visible := !showJelly
+	mgui["ssaAdvanced"].Visible := !showJelly
+	mgui["ssaSafety"].Visible := !showJelly
+	UpdateHoneyGui()
+}
+	guiMode := "jelly"
 	startGUI()
+	SetModeVisibility()
 	OnMessage(0x201, WM_LBUTTONDOWN)
 	OnMessage(0x200, WM_MOUSEMOVE)
+	OnMessage(0x0003, WM_MOVE)
 	DrawGUI() {
 		Gdip_GraphicsClear(G)
 		Gdip_FillRoundedRectanglePath(G, brush := Gdip_BrushCreateSolid(0xFF131416), 2, 2, w-4, h-4, 20), Gdip_DeleteBrush(brush)
@@ -9283,8 +8894,18 @@ blc_mutations(*) {
 		Gdip_SetClipRegion(G, region)
 		Gdip_FillRectangle(G, brush, 2, 20, w-4, 14)
 		Gdip_DeleteBrush(brush), Gdip_DeleteRegion(region)
-		Gdip_TextToGraphics(G, "Auto-Jelly", "s20 x20 y5 w460 Near vCenter c" (brush := Gdip_BrushCreateSolid("0xFF131416")), "Comic Sans MS", 460, 30), Gdip_DeleteBrush(brush)
+		Gdip_TextToGraphics(G, (guiMode = "jelly") ? "Auto Jelly" : "SSA Roller", "s20 x20 y5 w460 Near vCenter c" (brush := Gdip_BrushCreateSolid("0xFF131416")), "Comic Sans MS", 460, 30), Gdip_DeleteBrush(brush)
 		Gdip_DrawImage(G, bitmaps["close"], w-40, 5, 28, 28)
+		if bitmaps.Has("birb")
+		{
+			if (hovercontrol = "mode" || guiMode = "ssa")
+				Gdip_FillRoundedRectanglePath(G, brush := Gdip_BrushCreateSolid("0x30FEC6DF"), w-72, 5, 28, 28, 6), Gdip_DeleteBrush(brush)
+			Gdip_DrawImage(G, bitmaps["birb"], w-70, 7, 24, 24)
+			Gdip_TextToGraphics(G, "Click logo to switch", "s9 x" w-180 " y12 Right vCenter c" (brush := Gdip_BrushCreateSolid("0xFF131416")), "Comic Sans MS", 110, 12), Gdip_DeleteBrush(brush)
+		}
+		else
+			Gdip_TextToGraphics(G, "SSA", "s10 x" w-74 " y10 Center vCenter c" (brush := Gdip_BrushCreateSolid("0xFFFEC6DF")), "Comic Sans MS", 28, 20), Gdip_DeleteBrush(brush)
+		if (guiMode = "jelly") {
 		for i, j in beeArr {
 			;bitmaps are w45 h36
 			y := (A_Index-1)//8
@@ -9342,6 +8963,103 @@ blc_mutations(*) {
 			else
 				Gdip_DrawLines(G, Pen:=Gdip_CreatePen("0xFF006600", 2), [[x+25, y+9], [x+28, y+12], [x+33, y+5]]), Gdip_DeletePen(Pen)
 		}
+		} else {
+			ssaLabelBrush := Gdip_BrushCreateSolid("0xFFFEC6DF")
+			Gdip_TextToGraphics(G, "Main Passive", "s12 x" ssaMainX " y" ssaStartY-24 " Near vCenter c" ssaLabelBrush, "Comic Sans MS", 140, 20)
+			Gdip_TextToGraphics(G, "Side Passives", "s12 x" ssaSideX " y" ssaStartY-24 " Near vCenter c" ssaLabelBrush, "Comic Sans MS", 140, 20)
+			if ssaAdvanced
+				Gdip_TextToGraphics(G, "Min %", "s9 x" ssaStatsX " y" ssaStartY-24 " Near vCenter c" ssaLabelBrush, "Comic Sans MS", ssaStatsInputW+4, 14)
+			Gdip_TextToGraphics(G, "Stats", "s12 x" ssaStatsX+ssaLabelOffset " y" ssaStartY-24 " Near vCenter c" ssaLabelBrush, "Comic Sans MS", 140, 20)
+			Gdip_DeleteBrush(ssaLabelBrush)
+			Gdip_FillRoundedRectanglePath(G, brush:=Gdip_BrushCreateSolid("0xFF262832"), ssaAdvX, ssaAdvY, ssaAdvToggleW, ssaAdvToggleH, 7), Gdip_DeleteBrush(brush)
+			Gdip_FillEllipse(G, brush:=Gdip_BrushCreateSolid("0xFFFEC6DF"), ssaAdvanced ? ssaAdvX+16 : ssaAdvX-2, ssaAdvY-2, 18, 18), Gdip_DeleteBrush(brush)
+			if !ssaAdvanced {
+				Gdip_FillEllipse(G, brush:=Gdip_BrushCreateSolid("0xFF262832"), ssaAdvX, ssaAdvY, 14, 14), Gdip_DeleteBrush(brush)
+				Gdip_DrawLines(G, Pen:=Gdip_CreatePen("0xFFCC0000", 2), [[ssaAdvX+4, ssaAdvY+4 ], [ssaAdvX+10, ssaAdvY+10]])
+				Gdip_DrawLines(G, Pen								  , [[ssaAdvX+4, ssaAdvY+10], [ssaAdvX+10, ssaAdvY+4 ]]), Gdip_DeletePen(Pen)
+			} else
+				Gdip_DrawLines(G, Pen:=Gdip_CreatePen("0xFF006600", 2), [[ssaAdvX+20, ssaAdvY+7], [ssaAdvX+22, ssaAdvY+9], [ssaAdvX+26, ssaAdvY+4]]), Gdip_DeletePen(Pen)
+			Gdip_TextToGraphics(G, "Advanced", "s10 x" ssaAdvX+ssaAdvToggleW+6 " y" ssaAdvY-1 " vCenter c" (brush := Gdip_BrushCreateSolid("0xFFFEC6DF")), "Comic Sans MS", 70, 16), Gdip_DeleteBrush(brush)
+			Gdip_FillRoundedRectanglePath(G, brush:=Gdip_BrushCreateSolid("0xFF262832"), ssaSafetyX, ssaSafetyY, ssaAdvToggleW, ssaAdvToggleH, 7), Gdip_DeleteBrush(brush)
+			Gdip_FillEllipse(G, brush:=Gdip_BrushCreateSolid("0xFFFEC6DF"), ssaSafety ? ssaSafetyX+16 : ssaSafetyX-2, ssaSafetyY-2, 18, 18), Gdip_DeleteBrush(brush)
+			if !ssaSafety {
+				Gdip_FillEllipse(G, brush:=Gdip_BrushCreateSolid("0xFF262832"), ssaSafetyX, ssaSafetyY, 14, 14), Gdip_DeleteBrush(brush)
+				Gdip_DrawLines(G, Pen:=Gdip_CreatePen("0xFFCC0000", 2), [[ssaSafetyX+4, ssaSafetyY+4 ], [ssaSafetyX+10, ssaSafetyY+10]])
+				Gdip_DrawLines(G, Pen								  , [[ssaSafetyX+4, ssaSafetyY+10], [ssaSafetyX+10, ssaSafetyY+4 ]]), Gdip_DeletePen(Pen)
+			} else
+				Gdip_DrawLines(G, Pen:=Gdip_CreatePen("0xFF006600", 2), [[ssaSafetyX+20, ssaSafetyY+7], [ssaSafetyX+22, ssaSafetyY+9], [ssaSafetyX+26, ssaSafetyY+4]]), Gdip_DeletePen(Pen)
+			Gdip_TextToGraphics(G, "Safety", "s10 x" ssaSafetyX+ssaAdvToggleW+6 " y" ssaSafetyY-1 " vCenter c" (brush := Gdip_BrushCreateSolid("0xFFFEC6DF")), "Comic Sans MS", 70, 16), Gdip_DeleteBrush(brush)
+			for i, j in ssaMainPassives {
+				y := ssaStartY + (A_Index-1) * ssaRowH
+				on := (mainPassive = j.text)
+				Gdip_FillRoundedRectanglePath(G, brush:=Gdip_BrushCreateSolid("0xFF262832"), ssaMainX, y, ssaToggleW, ssaToggleH, 9), Gdip_DeleteBrush(brush)
+				Gdip_FillEllipse(G, brush:=Gdip_BrushCreateSolid("0xFFFEC6DF"), on ? ssaMainX+18 : ssaMainX-2, y-2, 22, 22), Gdip_DeleteBrush(brush)
+				if !on {
+					Gdip_FillEllipse(G, brush:=Gdip_BrushCreateSolid("0xFF262832"), ssaMainX, y, 18, 18), Gdip_deleteBrush(brush)
+					Gdip_DrawLines(G, Pen:=Gdip_CreatePen("0xFFCC0000", 2), [[ssaMainX+5, y+5 ], [ssaMainX+13, y+13]])
+					Gdip_DrawLines(G, Pen								  , [[ssaMainX+5, y+13], [ssaMainX+13, y+5 ]]), Gdip_DeletePen(Pen)
+				}
+				else
+					Gdip_DrawLines(G, Pen:=Gdip_CreatePen("0xFF006600", 2), [[ssaMainX+25, y+9], [ssaMainX+28, y+12], [ssaMainX+33, y+5]]), Gdip_DeletePen(Pen)
+				if (ssaIconMap.Has(j.text) && bitmaps.Has(ssaIconMap[j.text]))
+					Gdip_DrawImage(G, bitmaps[ssaIconMap[j.text]], ssaMainX + ssaIconOffset, y+1, ssaIconSize, ssaIconSize)
+				Gdip_TextToGraphics(G, j.text, "s13 x" ssaMainX+ssaLabelOffset " y" y " vCenter c" (brush := Gdip_BrushCreateSolid("0xFFFEC6DF")), "Comic Sans MS", ssaLabelWidth, 20), Gdip_DeleteBrush(brush)
+			}
+			for i, j in ssaSidePassives {
+				y := ssaStartY + (A_Index-1) * ssaRowH
+				on := %j.name%
+				Gdip_FillRoundedRectanglePath(G, brush:=Gdip_BrushCreateSolid("0xFF262832"), ssaSideX, y, ssaToggleW, ssaToggleH, 9), Gdip_DeleteBrush(brush)
+				Gdip_FillEllipse(G, brush:=Gdip_BrushCreateSolid("0xFFFEC6DF"), on ? ssaSideX+18 : ssaSideX-2, y-2, 22, 22), Gdip_DeleteBrush(brush)
+				if !on {
+					Gdip_FillEllipse(G, brush:=Gdip_BrushCreateSolid("0xFF262832"), ssaSideX, y, 18, 18), Gdip_deleteBrush(brush)
+					Gdip_DrawLines(G, Pen:=Gdip_CreatePen("0xFFCC0000", 2), [[ssaSideX+5, y+5 ], [ssaSideX+13, y+13]])
+					Gdip_DrawLines(G, Pen								  , [[ssaSideX+5, y+13], [ssaSideX+13, y+5 ]]), Gdip_DeletePen(Pen)
+				}
+				else
+					Gdip_DrawLines(G, Pen:=Gdip_CreatePen("0xFF006600", 2), [[ssaSideX+25, y+9], [ssaSideX+28, y+12], [ssaSideX+33, y+5]]), Gdip_DeletePen(Pen)
+				if (ssaIconMap.Has(j.text) && bitmaps.Has(ssaIconMap[j.text]))
+					Gdip_DrawImage(G, bitmaps[ssaIconMap[j.text]], ssaSideX + ssaIconOffset, y+1, ssaIconSize, ssaIconSize)
+				Gdip_TextToGraphics(G, j.text, "s13 x" ssaSideX+ssaLabelOffset " y" y " vCenter c" (brush := Gdip_BrushCreateSolid("0xFFFEC6DF")), "Comic Sans MS", ssaLabelWidth, 20), Gdip_DeleteBrush(brush)
+				if (!DoublePassiveCheck || j.text = mainPassive)
+					Gdip_FillRectangle(G, brush:=Gdip_BrushCreateSolid("0xB0131416"), ssaSideX-2, y-2, ssaLabelOffset+ssaLabelWidth+2, ssaToggleH+4), Gdip_DeleteBrush(brush)
+			}
+			for i, j in ssaStats {
+				y := ssaStartY + (A_Index-1) * ssaRowH
+				if ssaAdvanced {
+					inputY := y + ssaStatsInputYOffset
+					Gdip_DrawRoundedRectanglePath(G, pen:=Gdip_CreatePen("0xFFFEC6DF", 1), ssaStatsX-1, inputY-1, ssaStatsInputW+2, ssaStatsInputH+2, 4), Gdip_DeletePen(pen)
+				} else {
+					on := %j.select%
+					Gdip_FillRoundedRectanglePath(G, brush:=Gdip_BrushCreateSolid("0xFF262832"), ssaStatsX, y, ssaToggleW, ssaToggleH, 9), Gdip_DeleteBrush(brush)
+					Gdip_FillEllipse(G, brush:=Gdip_BrushCreateSolid("0xFFFEC6DF"), on ? ssaStatsX+18 : ssaStatsX-2, y-2, 22, 22), Gdip_DeleteBrush(brush)
+					if !on {
+						Gdip_FillEllipse(G, brush:=Gdip_BrushCreateSolid("0xFF262832"), ssaStatsX, y, 18, 18), Gdip_deleteBrush(brush)
+						Gdip_DrawLines(G, Pen:=Gdip_CreatePen("0xFFCC0000", 2), [[ssaStatsX+5, y+5 ], [ssaStatsX+13, y+13]])
+						Gdip_DrawLines(G, Pen								  , [[ssaStatsX+5, y+13], [ssaStatsX+13, y+5 ]]), Gdip_DeletePen(Pen)
+					} else
+						Gdip_DrawLines(G, Pen:=Gdip_CreatePen("0xFF006600", 2), [[ssaStatsX+25, y+9], [ssaStatsX+28, y+12], [ssaStatsX+33, y+5]]), Gdip_DeletePen(Pen)
+				}
+				if (ssaIconMap.Has(j.text) && bitmaps.Has(ssaIconMap[j.text]))
+					Gdip_DrawImage(G, bitmaps[ssaIconMap[j.text]], ssaStatsX + ssaIconOffset, y+1, ssaIconSize, ssaIconSize)
+				Gdip_TextToGraphics(G, j.text, "s13 x" ssaStatsX+ssaLabelOffset " y" y " vCenter c" (brush := Gdip_BrushCreateSolid("0xFFFEC6DF")), "Comic Sans MS", ssaStatsLabelWidth, 20), Gdip_DeleteBrush(brush)
+			}
+		for i, j in ssaExtras {
+			y := ssaExtrasY + (A_Index-1) * ssaRowH
+			on := %j.name%
+			Gdip_FillRoundedRectanglePath(G, brush:=Gdip_BrushCreateSolid("0xFF262832"), ssaMainX, y, ssaToggleW, ssaToggleH, 9), Gdip_DeleteBrush(brush)
+			Gdip_FillEllipse(G, brush:=Gdip_BrushCreateSolid("0xFFFEC6DF"), on ? ssaMainX+18 : ssaMainX-2, y-2, 22, 22), Gdip_DeleteBrush(brush)
+			if !on {
+				Gdip_FillEllipse(G, brush:=Gdip_BrushCreateSolid("0xFF262832"), ssaMainX, y, 18, 18), Gdip_deleteBrush(brush)
+				Gdip_DrawLines(G, Pen:=Gdip_CreatePen("0xFFCC0000", 2), [[ssaMainX+5, y+5 ], [ssaMainX+13, y+13]])
+				Gdip_DrawLines(G, Pen								  , [[ssaMainX+5, y+13], [ssaMainX+13, y+5 ]]), Gdip_DeletePen(Pen)
+			}
+			else
+				Gdip_DrawLines(G, Pen:=Gdip_CreatePen("0xFF006600", 2), [[ssaMainX+25, y+9], [ssaMainX+28, y+12], [ssaMainX+33, y+5]]), Gdip_DeletePen(Pen)
+			Gdip_TextToGraphics(G, j.text, "s13 x" ssaMainX+ssaLabelOffset " y" y " vCenter c" (brush := Gdip_BrushCreateSolid("0xFFFEC6DF")), "Comic Sans MS", 220, 20), Gdip_DeleteBrush(brush)
+		}
+		Gdip_DrawRoundedRectanglePath(G, pen:=Gdip_CreatePen("0xFFFEC6DF", 1), ssaHoneyEditX-1, ssaHoneyEditY-1, ssaHoneyEditW+2, ssaHoneyEditH+2, 4), Gdip_DeletePen(pen)
+		Gdip_TextToGraphics(G, ssaHoneyLabel, "s13 x" ssaHoneyLabelX " y" ssaHoneyLabelY " vCenter c" (brush := Gdip_BrushCreateSolid("0xFFFEC6DF")), "Comic Sans MS", ssaHoneyLabelWidth, 20), Gdip_DeleteBrush(brush)
+		}
 		if hovercontrol = "roll"
 			Gdip_FillRoundedRectanglePath(G, brush:=Gdip_BrushCreateSolid("0x30FEC6DF"), 10, h-42, w-56, 30, 10), Gdip_DeleteBrush(brush)
 		if hovercontrol = "help"
@@ -9352,14 +9070,241 @@ blc_mutations(*) {
 		Gdip_DrawRoundedRectanglePath(G, pen, w-40, h-42, 30, 30, 10), Gdip_DeletePen(pen)
 		update()
 	}
+	HoneyLimitChanged(ctrl, *) {
+		global HoneyLimit, HoneyLimitRemainingB, HoneyLimitBase
+		static updating := false
+		if updating
+			return
+		updating := true
+		value := RegExReplace(ctrl.Value, "\D+")
+		if (value != ctrl.Value)
+			ctrl.Value := value
+		HoneyLimit := (value = "") ? "0" : value
+		HoneyLimitBase := HoneyLimit
+		HoneyLimitRemainingB := (HoneyLimit = "0") ? 0 : HoneyLimit * 1000
+		IniWrite(HoneyLimit, ".\\settings\\mutations.ini", "ssa", "HoneyLimit")
+		updating := false
+	}
+UpdateHoneyGui() {
+		global mgui, honeyGui, guiMode, ssaHoneyEditX, ssaHoneyEditY, ssaHoneyEditW, ssaHoneyEditH, ssaAdvanced
+		if !IsSet(honeyGui)
+			return
+		if (guiMode != "ssa") {
+			try honeyGui.Hide()
+			UpdateSSAStatInputs(false)
+			return
+		}
+		mgui.GetPos(&gx, &gy)
+		honeyGui.Show("NA x" gx + ssaHoneyEditX " y" gy + ssaHoneyEditY " w" ssaHoneyEditW " h" ssaHoneyEditH)
+		UpdateSSAStatInputs(ssaAdvanced, gx, gy)
+	}
+	UpdateSSAStatInputs(show := true, gx := "", gy := "") {
+		global ssaStatsInputs, ssaStats, ssaStatsX, ssaStartY, ssaRowH, ssaStatsInputW, ssaStatsInputH, ssaStatsInputYOffset
+		if !IsSet(ssaStatsInputs)
+			return
+		if !show {
+			for name, statGui in ssaStatsInputs
+				try statGui.Hide()
+			return
+		}
+		if (gx = "" || gy = "")
+			return
+		for i, j in ssaStats {
+			y := ssaStartY + (A_Index-1) * ssaRowH + ssaStatsInputYOffset
+			if ssaStatsInputs.Has(j.min)
+				ssaStatsInputs[j.min].Show("NA x" gx + ssaStatsX " y" gy + y " w" ssaStatsInputW " h" ssaStatsInputH)
+		}
+	}
+	HideSSAStatInputs() {
+		UpdateSSAStatInputs(false)
+	}
+	SSA_CountSelectedStats(useMin := "") {
+		global ssaStats, ssaAdvanced
+		global PollenCheck, WhitePollenCheck, RedPollenCheck, BluePollenCheck
+		, ConvertRateCheck, CriticalChanceCheck, InstantConversionCheck, BeeAbilityRateCheck
+		, BeeGatherPollenCheck, PollenMin, WhitePollenMin, RedPollenMin, BluePollenMin
+		, ConvertRateMin, CriticalChanceMin, InstantConversionMin, BeeAbilityRateMin, BeeGatherPollenMin
+		if (useMin = "")
+			useMin := ssaAdvanced
+		count := 0
+		for i, j in ssaStats {
+			if (useMin && %j.min% > 0)
+				count += 1
+			else if (!useMin && %j.select%)
+				count += 1
+		}
+		return count
+	}
+	SSAStatMinChanged(statName, ctrl, *) {
+		global ssaStatPending, ssaStatUpdating
+		if !ssaStatUpdating.Has(statName)
+			ssaStatPending[statName] := ctrl
+	}
+	SSA_ProcessPendingStats(*) {
+		global ssaStatPending, ssaStatUpdating
+		global PollenMin, WhitePollenMin, RedPollenMin, BluePollenMin, ConvertRateMin
+		, CriticalChanceMin, InstantConversionMin, BeeAbilityRateMin, BeeGatherPollenMin
+		toCommit := []
+		for statName in ssaStatPending
+			toCommit.Push(statName)
+		for statName in toCommit {
+			ctrl := ssaStatPending[statName]
+			value := RegExReplace(ctrl.Value, "\D+")
+			value := (value = "") ? 0 : Integer(value)
+			if (value > 0) {
+				value := SSA_ClampStatMin(statName, value)
+				if (%statName% <= 0 && SSA_CountSelectedStats(true) >= 5) {
+					value := 0
+					SSA_ShowStatLimitTip()
+				}
+			}
+			ssaStatUpdating[statName] := true
+			%statName% := value
+			display := (value = 0) ? "" : value
+			if (display != ctrl.Value)
+				ctrl.Value := display
+			IniWrite(%statName%, ".\settings\mutations.ini", "ssa", statName)
+			ssaStatUpdating.Delete(statName)
+			ssaStatPending.Delete(statName)
+		}
+	}
+	SSA_ClampStatMin(statName, value) {
+		if (value = 0)
+			return 0
+		ranges := Map(
+			"PollenMin", [5, 20],
+			"WhitePollenMin", [15, 70],
+			"RedPollenMin", [15, 70],
+			"BluePollenMin", [15, 70],
+			"BeeGatherPollenMin", [15, 70],
+			"InstantConversionMin", [3, 12],
+			"ConvertRateMin", [105, 125],
+			"BeeAbilityRateMin", [1, 7],
+			"CriticalChanceMin", [1, 7])
+		if !ranges.Has(statName)
+			return value
+		min := ranges[statName][1]
+		max := ranges[statName][2]
+		if (value < min)
+			return min
+		if (value > max)
+			return max
+		return value
+	}
+	SSA_ClampStatMax(statName, value) {
+		if (value = 0)
+			return 0
+		ranges := Map(
+			"PollenMin", [5, 20],
+			"WhitePollenMin", [15, 70],
+			"RedPollenMin", [15, 70],
+			"BluePollenMin", [15, 70],
+			"BeeGatherPollenMin", [15, 70],
+			"InstantConversionMin", [3, 12],
+			"ConvertRateMin", [105, 125],
+			"BeeAbilityRateMin", [1, 7],
+			"CriticalChanceMin", [1, 7])
+		if !ranges.Has(statName)
+			return value
+		max := ranges[statName][2]
+		if (value > max)
+			return max
+		return value
+	}
+	SSA_MigrateStatMins() {
+		global ssaStats
+		global PollenMin, WhitePollenMin, RedPollenMin, BluePollenMin, ConvertRateMin
+		, CriticalChanceMin, InstantConversionMin, BeeAbilityRateMin, BeeGatherPollenMin
+		, PollenCheck, WhitePollenCheck, RedPollenCheck, BluePollenCheck, ConvertRateCheck
+		, CriticalChanceCheck, InstantConversionCheck, BeeAbilityRateCheck, BeeGatherPollenCheck
+		for i, j in ssaStats {
+			selectName := j.select
+			minName := j.min
+			if (%minName% <= 0 && %selectName% > 1) {
+				%minName% := SSA_ClampStatMin(minName, %selectName%)
+				%selectName% := 1
+				IniWrite(%minName%, ".\\settings\\mutations.ini", "ssa", minName)
+				IniWrite(%selectName%, ".\\settings\\mutations.ini", "ssa", selectName)
+			}
+			if (%minName% > 0) {
+				clamped := SSA_ClampStatMax(minName, %minName%)
+				if (clamped != %minName%) {
+					%minName% := clamped
+					IniWrite(%minName%, ".\\settings\\mutations.ini", "ssa", minName)
+				}
+			}
+		}
+	}
+	SSA_NormalizeStatChecks() {
+		global ssaStats
+		for i, j in ssaStats {
+			if (%j.select% != 0) {
+				%j.select% := 1
+				IniWrite(1, ".\\settings\\mutations.ini", "ssa", j.select)
+			}
+		}
+	}
+	SSA_EnforceStatMax() {
+		global ssaStats, ssaAdvanced
+		global PollenCheck, WhitePollenCheck, RedPollenCheck, BluePollenCheck
+		, ConvertRateCheck, CriticalChanceCheck, InstantConversionCheck, BeeAbilityRateCheck
+		, BeeGatherPollenCheck, PollenMin, WhitePollenMin, RedPollenMin, BluePollenMin
+		, ConvertRateMin, CriticalChanceMin, InstantConversionMin, BeeAbilityRateMin, BeeGatherPollenMin
+		count := 0
+		for i, j in ssaStats {
+			if ssaAdvanced {
+				if (%j.min% > 0) {
+					count += 1
+					if (count > 5) {
+						%j.min% := 0
+						IniWrite(0, ".\\settings\\mutations.ini", "ssa", j.min)
+					}
+				}
+			} else {
+				if (%j.select%) {
+					count += 1
+					if (count > 5) {
+						%j.select% := 0
+						IniWrite(0, ".\\settings\\mutations.ini", "ssa", j.select)
+					}
+				}
+			}
+		}
+	}
+	SSA_NormalizeSidePassives() {
+		global mainPassive, ssaSidePassives, PopStarCheck, ScorchStarCheck, GummyStarCheck, GuidingStarCheck, StarSawCheck, StarShowerCheck
+		for passive in ssaSidePassives {
+			if (passive.text = mainPassive && %passive.name%) {
+				%passive.name% := 0
+				IniWrite(0, ".\settings\mutations.ini", "ssa", passive.name)
+			}
+		}
+	}
+	SSA_ShowStatLimitTip(message := "Max 5 stats allowed.") {
+		ToolTip(message)
+		SetTimer(SSA_ClearStatLimitTip, -1500)
+	}
+	SSA_ClearStatLimitTip() {
+		ToolTip()
+	}
+	WM_MOVE(wParam, lParam, msg, hwnd) {
+		global mgui
+		if (hwnd != mgui.hwnd)
+			return
+		UpdateHoneyGui()
+	}
 	WM_LBUTTONDOWN(wParam, lParam, msg, hwnd) {
 		global hovercontrol, mutations, Bomber, Brave, Bumble, Cool, Hasty, Looker, Rad, Rascal
 		, Stubborn, Bubble, Bucko, Commander, Demo, Exhausted, Fire, Frosty, Honey, Rage
 		, Riley, Shocked, Baby, Carpenter, Demon, Diamond, Lion, Music, Ninja, Shy, Buoyant
 		, Fuzzy, Precise, Spicy, Tadpole, Vector, SelectAll, Ability, Gather, Convert, Energy
-		, Movespeed, Crit, Instant, Attack, mythicStop, giftedStop
+		, Movespeed, Crit, Instant, Attack, mythicStop, giftedStop, guiMode, mainPassive
+		, PopStarCheck, ScorchStarCheck, GummyStarCheck, GuidingStarCheck, StarSawCheck
+		, StarShowerCheck, WhitePollenCheck, RedPollenCheck, BluePollenCheck, ConvertRateCheck
+		, CriticalChanceCheck, InstantConversionCheck, BeeAbilityRateCheck, BeeGatherPollenCheck
+		, DoublePassiveCheck, PollenCheck, ssaMainLookup, ssaSidePassives, ssaAdvanced, ssaStatsInputs, ssaStatMinLookup, ssaSafety
 		MouseGetPos(,,,&ctrl,2)
-		if !ctrl
+		if !ctrl || !DllCall("IsChild", "Ptr", mgui.hwnd, "Ptr", ctrl)
 			return
 		switch mgui[ctrl].name, 0 {
 			case "move":
@@ -9369,27 +9314,95 @@ blc_mutations(*) {
 					sleep -1
 				mousegetpos ,,, &ctrl2, 2
 				if ctrl = ctrl2
-					PostMessage(0x0112,0xF060)
+					ExitApp()
 			case "roll":
+				SSA_ProcessPendingStats()
 				ReplaceSystemCursors()
-				blc_start()
+				if (guiMode = "ssa")
+					blc_ssa_start()
+				else
+					blc_start()
 			case "help":
-				ReplaceSystemCursors()	
-				Msgbox("This feature allows you to roll royal jellies until you obtain your specified bees and/or mutations!``n``nTo use:``n- Select the bees and mutations you want``n- Make sure your in-game Auto-Jelly settings are right``n- Put a neonberry on the bee you want to change (if trying ``n  to obtain a mutated bee) ``n- Use one royal jelly on the bee and click Yes``n- Click on Roll.``n``nTo stop: ``n- Press the escape key``n``nAdditional options:``n- Stop on Gifteds stops on any gifted bee, ``n  ignoring the mutation and your bee selection``n- Stop on Mythics stops on any mythic bee, ``n  ignoring the mutation and your bee selection", "Auto-Jelly Help", "0x40040")
+				ReplaceSystemCursors()
+				if (guiMode = "ssa")
+					Msgbox("This feature lets you roll Supreme Star Amulets until the stats and passives you want are found.``n``nTo use:``n- Stand at the Supreme Star Amulet generator with its E prompt visible, or leave an SSA result open``n- Select your main passive (side passives apply only with Double Passive enabled)``n- Select up to 5 stats in the Stats column (Advanced: set Min %; 0 = ignore)``n``n- Choose if you want Double Passive (500b)``n- Click Roll and let it run``n``nTo stop:``n- Press the escape key``n``nIf the roller cannot read an amulet, it stops after 30 seconds. Enable Safety to shorten this to 8 seconds.``n``nNote: the macro stops when it finds a match so you can choose to keep it in-game.", "SSA Roller Help", "0x40040")
+				else
+					Msgbox("This feature allows you to roll royal jellies until you obtain your specified bees and/or mutations!``n``nTo use:``n- Select the bees and mutations you want``n- Make sure your in-game Auto-Jelly settings are right``n- Put a neonberry on the bee you want to change (if trying ``n  to obtain a mutated bee) ``n- Use one royal jelly on the bee and click Yes``n- Click on Roll.``n``nTo stop: ``n- Press the escape key``n``nAdditional options:``n- Stop on Gifteds stops on any gifted bee, ``n  ignoring the mutation and your bee selection``n- Stop on Mythics stops on any mythic bee, ``n  ignoring the mutation and your bee selection", "Auto-Jelly Help", "0x40040")
+			case "mode":
+				SSA_ProcessPendingStats()
+				guiMode := (guiMode = "jelly") ? "ssa" : "jelly"
+				hovercontrol := ""
+				SetModeVisibility()
+				DrawGUI()
 			case "selectAll":
+				if (guiMode != "jelly")
+					return
 				IniWrite(%mgui[ctrl].name% ^= 1, ".\settings\mutations.ini", "bees", mgui[ctrl].name)
 			case "Bomber", "Brave", "Bumble", "Cool", "Hasty", "Looker", "Rad", "Rascal", "Stubborn", "Bubble", "Bucko", "Commander", "Demo", "Exhausted", "Fire", "Frosty", "Honey", "Rage", "Riley":
-				if !selectAll
+				if (guiMode = "jelly") && !selectAll
 					IniWrite(%mgui[ctrl].name% ^= 1, ".\settings\mutations.ini", "bees", mgui[ctrl].name)
 			case "Shocked", "Baby", "Carpenter", "Demon", "Diamond", "Lion", "Music", "Ninja", "Shy", "Buoyant", "Fuzzy", "Precise", "Spicy", "Tadpole", "Vector":
-				if !selectAll
+				if (guiMode = "jelly") && !selectAll
 					IniWrite(%mgui[ctrl].name% ^= 1, ".\settings\mutations.ini", "bees", mgui[ctrl].name)
 			case "giftedStop", "mythicStop":
+				if (guiMode != "jelly")
+					return
 				IniWrite(%mgui[ctrl].name% ^= 1, ".\settings\mutations.ini", "extrasettings", mgui[ctrl].name)
 			case "mutations":
+				if (guiMode != "jelly")
+					return
 				IniWrite(%mgui[ctrl].name% ^= 1, ".\settings\mutations.ini", "mutations", mgui[ctrl].name)
+			case "ssaMainPopStar", "ssaMainScorchStar", "ssaMainGummyStar", "ssaMainStarShower", "ssaMainGuidingStar", "ssaMainStarSaw":
+				if (guiMode != "ssa")
+					return
+				mainPassive := ssaMainLookup[mgui[ctrl].name]
+				IniWrite(mainPassive, ".\settings\mutations.ini", "ssa", "mainPassive")
+				SSA_NormalizeSidePassives()
+			case "PopStarCheck", "ScorchStarCheck", "GummyStarCheck", "GuidingStarCheck", "StarSawCheck", "StarShowerCheck":
+				if (guiMode != "ssa" || !DoublePassiveCheck)
+					return
+				for passive in ssaSidePassives
+					if (passive.name = mgui[ctrl].name && passive.text = mainPassive)
+						return
+				IniWrite(%mgui[ctrl].name% ^= 1, ".\settings\mutations.ini", "ssa", mgui[ctrl].name)
+			case "DoublePassiveCheck":
+				if (guiMode != "ssa")
+					return
+				IniWrite(%mgui[ctrl].name% ^= 1, ".\settings\mutations.ini", "ssa", mgui[ctrl].name)
+			case "ssaAdvanced":
+				if (guiMode != "ssa")
+					return
+				SSA_ProcessPendingStats()
+				ssaAdvanced := !ssaAdvanced
+				IniWrite(ssaAdvanced, ".\settings\mutations.ini", "ssa", "ssaAdvanced")
+				SSA_EnforceStatMax()
+				UpdateHoneyGui()
+			case "ssaSafety":
+				if (guiMode != "ssa")
+					return
+				ssaSafety := !ssaSafety
+				IniWrite(ssaSafety, ".\settings\mutations.ini", "ssa", "ssaSafety")
+			case "PollenCheck", "WhitePollenCheck", "RedPollenCheck", "BluePollenCheck", "ConvertRateCheck", "CriticalChanceCheck"
+				, "InstantConversionCheck", "BeeAbilityRateCheck", "BeeGatherPollenCheck":
+				if (guiMode != "ssa")
+					return
+				if ssaAdvanced {
+					if ssaStatMinLookup.Has(mgui[ctrl].name) {
+						minName := ssaStatMinLookup[mgui[ctrl].name]
+						if ssaStatsInputs.Has(minName)
+							try ssaStatsInputs[minName][minName "Input"].Focus()
+					}
+				} else {
+					current := %mgui[ctrl].name% ? 1 : 0
+					if (!current && SSA_CountSelectedStats() >= 5) {
+						SSA_ShowStatLimitTip()
+					} else {
+						%mgui[ctrl].name% := current ^ 1
+						IniWrite(%mgui[ctrl].name%, ".\settings\mutations.ini", "ssa", mgui[ctrl].name)
+					}
+				}
 			default:
-				if mutations
+				if (guiMode = "jelly") && mutations
 					IniWrite(%mgui[ctrl].name% ^= 1, ".\settings\mutations.ini", "mutations", mgui[ctrl].name)
 		}
 		DrawGUI()
@@ -9398,7 +9411,7 @@ blc_mutations(*) {
 		global
 		local ctrl, hover_ctrl, tt := 0
 		MouseGetPos(,,,&ctrl,2)
-		if !ctrl || mgui["move"].hwnd = ctrl || mgui["close"].hwnd = ctrl
+		if !ctrl || !DllCall("IsChild", "Ptr", mgui.hwnd, "Ptr", ctrl) || mgui["move"].hwnd = ctrl || mgui["close"].hwnd = ctrl
 			return
 		ReplaceSystemCursors("IDC_HAND")
 		hovercontrol := mgui[ctrl].name
@@ -9406,7 +9419,7 @@ blc_mutations(*) {
 		DrawGUI()
 		while ctrl = hover_ctrl {
 			sleep(20),MouseGetPos(,,,&ctrl,2)
-			if A_Index > 120 && beeArr.includes(hovercontrol) && !tt
+			if (guiMode = "jelly") && A_Index > 120 && beeArr.includes(hovercontrol) && !tt
 				tt:=1,ToolTip(hovercontrol . " Bee")
 		}
 		hovercontrol := ""
@@ -9487,10 +9500,13 @@ blc_mutations(*) {
 		if !selectedBees.length
 			return msgbox("You must select at least one bee to run this macro!", "Auto-Jelly", 0x40030)
 		yOffset := GetYOffset(hwndRoblox, &fail)
-		if fail	
+		if fail
 			MsgBox("Unable to detect in-game GUI offset!``nThis means the macro will NOT work correctly!``n``nThere are a few reasons why this can happen:``n- Incorrect graphics settings (check Troubleshooting Guide!)``n- Your Experience Language is not set to English``n- Something is covering the top of your Roblox window``n``nJoin our Discord server for support!", "WARNING!!", 0x1030 " T60")
-		if mgui is Gui
+		if mgui is Gui {
 			mgui.hide()
+			try honeyGui.Hide()
+			HideSSAStatInputs()
+		}
 		While !stopping {
 			ActivateRoblox()
 			click windowX + Round(0.5 * windowWidth + 10) " " windowY + yOffset + Round(0.4 * windowHeight + 230)
@@ -9508,8 +9524,8 @@ blc_mutations(*) {
 					if Gdip_ImageSearch(pBitmap, bitmaps["+" j]) {
 						Gdip_DisposeImage(pBitmap)
 						msgbox "Found a gifted bee!", "Auto-Jelly", 0x40040
-						break 2	
-					}	
+						break 2
+					}
 				}
 			found := 0
 			for i, j in selectedBees {
@@ -9534,11 +9550,13 @@ blc_mutations(*) {
 			Gdip_DisposeEffect(pEffect)
 			hBitmap := Gdip_CreateHBITMAPFromBitmap(pBitmap)
 			pIRandomAccessStream := HBitmapToRandomAccessStream(hBitmap)
+			Gdip_DisposeImage(pBitmap)
+			DeleteObject(hBitmap)
 			text:= RegExReplace(ocr(pIRandomAccessStream), "i)([\r\n\s]|mutation)*")
 			found := 0
 			for i, j in selectedMutations
 				for k, trigger in j.triggers
-					if inStr(text, trigger) { 
+					if inStr(text, trigger) {
 						found := 1
 						break
 					}
@@ -9549,10 +9567,597 @@ blc_mutations(*) {
 		}
 		hotkey "~*esc", stopToggle, "Off"
 		mgui.show()
+		UpdateHoneyGui()
+	}
+	blc_ssa_start() {
+		global stopping, ocr_enabled, ocr_language, HoneyLimit, HoneyLimitBase, HoneyLimitRemainingB, ssaSafety
+		stopping := false
+		try {
+			hotkey "~*esc", stopToggle, "On"
+			ocr_enabled := 1
+			ocr_language := ""
+			for k,v in Map("Windows.Globalization.Language","{9B0252AC-0C27-44F8-B792-9793FB66C63E}", "Windows.Graphics.Imaging.BitmapDecoder","{438CCB26-BCEF-4E95-BAD6-23A822E58D01}", "Windows.Media.Ocr.OcrEngine","{5BFFA85A-3384-3540-9940-699120D428A8}") {
+				CreateHString(k, &hString)
+				GUID := Buffer(16), DllCall("ole32\CLSIDFromString", "WStr", v, "Ptr", GUID)
+				result := DllCall("Combase.dll\RoGetActivationFactory", "Ptr", hString, "Ptr", GUID, "PtrP", &pClass:=0)
+				DeleteHString(hString)
+				if (result != 0)
+				{
+					ocr_enabled := 0
+					break
+				}
+			}
+			if !(ocr_enabled) {
+				SSA_Log("OCR disabled (SSA).")
+				return msgbox("OCR is disabled. This means the macro will not be able to detect SSA stats.",, 0x40010)
+			}
+			list := ocr("ShowAvailableLanguages")
+			lang:="en-"
+			Loop Parse list, "``n", "``r" {
+				if (InStr(A_LoopField, lang) = 1) {
+					ocr_language := A_LoopField
+					break
+				}
+			}
+			if (ocr_language = "")
+				if ((ocr_language := SubStr(list, 1, InStr(list, "``n")-1)) = "")
+					return msgbox("No OCR supporting languages are installed on your system! Please follow the Knowledge Base guide to install a supported language as a secondary language on Windows.", "WARNING!!", 0x1030)
+			SSA_Log("OCR enabled (SSA). Language: " ocr_language)
+			selectedStats := SSA_CountSelectedStats()
+			if (selectedStats > 5)
+				return msgbox("Select up to 5 stats in the Stats column to use the SSA roller.", "SSA Roller", 0x40030)
+			if (!HoneyLimit || HoneyLimit = "0")
+				if msgbox("Honey Limit is 0. Do you want to continue without a limit?", "SSA Roller", 0x40034) = "No"
+					return
+			if (HoneyLimit && HoneyLimit != "0") {
+				HoneyLimitBase := HoneyLimit
+				HoneyLimitRemainingB := HoneyLimit * 1000
+			}
+			if !(hwndRoblox:=GetRobloxHWND()) || !(GetRobloxClientPos(), windowWidth)
+				return msgbox("You must have Bee Swarm Simulator open to use this!", "SSA Roller", 0x40030)
+			yOffset := GetYOffset(hwndRoblox, &fail)
+			if fail
+				MsgBox("Unable to detect in-game GUI offset!``nThis means the macro will NOT work correctly!``n``nThere are a few reasons why this can happen:``n- Incorrect graphics settings (check Troubleshooting Guide!)``n- Your Experience Language is not set to English``n- Something is covering the top of your Roblox window``n``nJoin our Discord server for support!", "WARNING!!", 0x1030 " T60")
+			if mgui is Gui {
+				mgui.hide()
+				try honeyGui.Hide()
+				HideSSAStatInputs()
+			}
+			ActivateRoblox()
+			SSA(true)
+			While !stopping {
+				result := SSA()
+				if (result = 1) {
+					msgbox "Found a match!``nChoose Keep/Replace in-game.", "SSA Roller", 0x40040
+					break
+				} else if (result = -3) {
+					msgbox "Could not verify all stats and passives within " (ssaSafety ? 8 : 30) " seconds.``nCheck the SSA menu and try again.", "SSA Roller", 0x40030
+					break
+				} else if (result = -2) {
+					msgbox "Honey limit reached. SSA roller stopped.", "SSA Roller", 0x40040
+					break
+				} else if (result < 0) {
+					msgbox "Unable to confirm the SSA menu. Stand at the Supreme Star Amulet generator with its E prompt visible, or leave an SSA result open and unobstructed.", "SSA Roller", 0x40030
+					break
+				}
+			}
+		} catch as err {
+			SSA_Log("SSA stopped: " err.Message)
+			msgbox "SSA stopped: " err.Message, "SSA Roller", 0x40030
+		} finally {
+			try hotkey "~*esc", stopToggle, "Off"
+			if mgui is Gui {
+				mgui.show()
+				UpdateHoneyGui()
+			}
+		}
+	}
+	SSA(reset := false) {
+		global mainPassive, PopStarCheck, ScorchStarCheck, GummyStarCheck, GuidingStarCheck, StarSawCheck
+			, StarShowerCheck, PollenCheck, WhitePollenCheck, RedPollenCheck, BluePollenCheck, ConvertRateCheck
+			, CriticalChanceCheck, InstantConversionCheck, BeeAbilityRateCheck, BeeGatherPollenCheck
+			, DoublePassiveCheck, HoneyLimit, ssaStats, ssaAdvanced
+			, PollenMin, WhitePollenMin, RedPollenMin, BluePollenMin, ConvertRateMin
+			, CriticalChanceMin, InstantConversionMin, BeeAbilityRateMin, BeeGatherPollenMin, ssaSafety, stopping
+		static lastRollTick := 0, pendingRoll := true, pendingSince := 0, previousRoll := ""
+		if reset {
+			lastRollTick := 0, pendingRoll := true, pendingSince := 0, previousRoll := ""
+			return
+		}
+		doublePassive := (DoublePassiveCheck = 1)
+		if !(hwndRoblox := GetRobloxHWND()) || !WinActive("ahk_id " hwndRoblox) || !(GetRobloxClientPos(), windowWidth)
+			return -1
+		yOffset := GetYOffset(hwndRoblox, &fail)
+		if fail
+			return -1
+		rollOffset := Min(110, Max(70, Round(windowWidth * 0.055)))
+		prompt := SSA_PromptVisible(rollOffset, yOffset)
+		if !pendingSince && pendingRoll && !prompt {
+			if !SSA_Wait(500, hwndRoblox)
+				return stopping ? 0 : -1
+			prompt := SSA_PromptVisible(rollOffset, yOffset)
+			if !prompt && !SSA_ResultVisible(yOffset) {
+				if !SSA_Wait(150, hwndRoblox)
+					return stopping ? 0 : -1
+				prompt := SSA_PromptVisible(rollOffset, yOffset)
+				if !prompt && !SSA_ResultVisible(yOffset)
+					pendingRoll := false
+			}
+		}
+		if !pendingRoll || (prompt && !pendingSince) {
+			if lastRollTick && !SSA_Wait(Max(0, 900 - (A_TickCount - lastRollTick)), hwndRoblox)
+				return stopping ? 0 : -1
+			if !prompt {
+				if (HoneyLimit && HoneyLimitRemainingB < (doublePassive ? 500 : 10))
+					return -2
+				SendEvent "e"
+				deadline := A_TickCount + 2500
+				while !SSA_PromptVisible(rollOffset, yOffset) {
+					if A_TickCount >= deadline {
+						SSA_Log("Purchase prompt did not appear; stopped before clicking.")
+						return -1
+					}
+					if !SSA_Wait(50, hwndRoblox)
+						return stopping ? 0 : -1
+				}
+			}
+			if !SSA_Wait(150, hwndRoblox) || !SSA_PromptVisible(rollOffset, yOffset)
+				return stopping ? 0 : -1
+			MouseMove windowX + windowWidth//2 + (doublePassive ? -rollOffset : rollOffset), windowY + yOffset + windowHeight//2 + 30
+			if !SSA_Wait(75, hwndRoblox) || !SSA_PromptVisible(rollOffset, yOffset)
+				return stopping ? 0 : -1
+			if (ssa_subHoney(doublePassive ? 500 : 10) < 0)
+				return -2
+			Click
+			lastRollTick := A_TickCount, pendingRoll := true, pendingSince := lastRollTick
+			MouseMove windowX + 10, windowY + windowHeight - 10, 0
+			deadline := A_TickCount + 2500
+			while SSA_PromptVisible(rollOffset, yOffset) {
+				if A_TickCount >= deadline {
+					SSA_Log("Purchase click was not accepted; stopped without clicking again.")
+					return -1
+				}
+				if !SSA_Wait(50, hwndRoblox)
+					return stopping ? 0 : -1
+			}
+			if !SSA_Wait(750, hwndRoblox)
+				return stopping ? 0 : -1
+		}
+		if !pendingSince
+			pendingSince := A_TickCount
+		ocrX := windowX + windowWidth//2 + 20
+		ocrY := windowY + yOffset + Round(0.4 * windowHeight + 20)
+		ocrW := 188, ocrH := 160
+		validOcr := false, previousText := ""
+		Loop 5 {
+			if stopping || !WinActive("ahk_id " hwndRoblox)
+				return stopping ? 0 : -1
+			if SSA_PromptVisible(rollOffset, yOffset)
+				return -1
+			if A_TickCount - pendingSince >= (ssaSafety ? 8000 : 30000) {
+				SSA_Log("Safety stop! OCR could not verify a full roll.")
+				return -3
+			}
+			text := SSA_ReadOcrText(ocrX, ocrY, ocrW, ocrH)
+			validOcr := SSA_OcrHasFullRoll(text, doublePassive && lastRollTick, &ocrSegments, &passiveCount)
+			currentText := ""
+			if validOcr
+				for entry in ocrSegments
+					currentText .= entry.seg "|"
+			if validOcr && currentText = previousText && (!lastRollTick || currentText != previousRoll)
+				break
+			previousText := currentText, validOcr := false
+			if !SSA_Wait(150, hwndRoblox)
+				return stopping ? 0 : -1
+		}
+		if !validOcr {
+			SSA_Log("OCR invalid or changing; waiting without rerolling.")
+			return 0
+		}
+		if doublePassive && !lastRollTick && passiveCount < 2 {
+			if msgbox("Only one passive was detected on the open amulet.``nCheck it before continuing.``n``nRoll again for 500b honey?", "SSA Roller", 0x40134) != "Yes"
+				stopping := true
+			pendingRoll := false, pendingSince := 0
+			return 0
+		}
+		pendingRoll := false, pendingSince := 0, previousRoll := currentText
+
+		stats := Map()
+		selectedCount := 0
+		if ssaAdvanced {
+			for i, j in ssaStats {
+				value := %j.min%
+				if (value > 0) {
+					stats[j.key] := SSA_ClampStatMin(j.min, value)
+					selectedCount += 1
+				}
+			}
+		} else {
+			for i, j in ssaStats {
+				if (%j.select%) {
+					stats[j.key] := 1
+					selectedCount += 1
+				}
+			}
+		}
+		sidePassives := Map(
+			"pop", PopStarCheck,
+			"scorch", ScorchStarCheck,
+			"gummy", GummyStarCheck,
+			"guiding", GuidingStarCheck,
+			"saw", StarSawCheck,
+			"shower", StarShowerCheck)
+		mainPassiveKey := StrReplace(StrReplace(StrLower(mainPassive), "star", ""), " ", "")
+		requiredStats := (selectedCount > 5) ? 5 : selectedCount
+		selectedSide := 0
+		if doublePassive
+			for k, v in sidePassives
+				selectedSide += v
+		presentStats := Map(), foundStats := Map(), foundSide := Map(), parsedStats := Map()
+		mainPassiveFound := 0
+		matched := false
+		for _, entry in ocrSegments {
+			seg := entry.seg
+			tokens := entry.tokens
+				for i, j in stats
+					if (j > 0) && !presentStats.Has(i) && SSA_StatLineMatch(i, tokens) {
+						presentStats[i] := 1
+						if ssaAdvanced {
+							val := SSA_ParseStatValue(seg, i)
+							parsedStats[i] := val
+							if (val >= j)
+								foundStats[i] := 1
+						} else {
+							foundStats[i] := 1
+						}
+					}
+			if (!mainPassiveFound && SSA_SidePassiveMatch(mainPassiveKey, tokens))
+				mainPassiveFound := 1
+			for i, j in sidePassives
+				if doublePassive && j && !foundSide.Has(i) && SSA_SidePassiveMatch(i, tokens)
+					foundSide[i] := 1
+			sideMatch := (selectedSide = 0) ? true : (foundSide.Count > 0)
+			statCount := ssaAdvanced ? foundStats.Count : presentStats.Count
+			if (statCount >= requiredStats && mainPassiveFound && sideMatch) {
+				matched := true
+				break
+			}
+		}
+		sideMatch := (selectedSide = 0) ? true : (foundSide.Count > 0)
+		statCount := ssaAdvanced ? foundStats.Count : presentStats.Count
+		modeLabel := ssaAdvanced ? "ADV" : "BASIC"
+		SSA_Log("SSA " modeLabel ": main=" (mainPassiveFound ? 1 : 0) "/1 side=" foundSide.Count "/" selectedSide " stats=" statCount "/" requiredStats)
+		missing := []
+		if !mainPassiveFound
+			missing.Push("main passive")
+		if (selectedSide > 0 && foundSide.Count = 0)
+			missing.Push("side passive")
+		if (requiredStats > statCount) {
+			statLabels := Map()
+			for _, j in ssaStats
+				statLabels[j.key] := j.text
+			missingStats := []
+			for i, j in stats {
+				if (j <= 0)
+					continue
+				if ssaAdvanced {
+					if !foundStats.Has(i) {
+						val := parsedStats.Has(i) ? parsedStats[i] : 0
+						label := statLabels.Has(i) ? statLabels[i] : i
+						missingStats.Push(label " " val "/" j)
+					}
+				} else if !presentStats.Has(i) {
+					label := statLabels.Has(i) ? statLabels[i] : i
+					missingStats.Push(label)
+				}
+			}
+			if (missingStats.Length > 0) {
+				missingStatsText := ""
+				for _, item in missingStats {
+					if (missingStatsText != "")
+						missingStatsText .= ", "
+					missingStatsText .= item
+				}
+				missing.Push("stats: " missingStatsText)
+			}
+		}
+		if (missing.Length > 0) {
+			missingText := ""
+			for _, item in missing {
+				if (missingText != "")
+					missingText .= "; "
+				missingText .= item
+			}
+			SSA_Log("Missing: " missingText)
+		}
+		if (statCount >= requiredStats && mainPassiveFound && sideMatch)
+			return 1
+		return 0
+	}
+	SSA_Wait(ms, hwnd) {
+		global stopping
+		deadline := A_TickCount + ms
+		while A_TickCount < deadline {
+			if stopping || !WinActive("ahk_id " hwnd)
+				return false
+			Sleep Min(25, deadline - A_TickCount)
+		}
+		return !stopping && WinActive("ahk_id " hwnd)
+	}
+	SSA_PromptVisible(rollOffset, yOffset) {
+		global windowX, windowY, windowWidth, windowHeight
+		x := windowX + windowWidth//2, y := windowY + yOffset + windowHeight//2 + 30
+		color := PixelGetColor(x, y)
+		r := (color >> 16) & 255, g := (color >> 8) & 255, b := color & 255
+		if b < r + 60 || b < g + 20
+			return false
+		green := 0, red := 0
+		for dx in [-8, 0, 8]
+			for dy in [-8, 0, 8] {
+				color := PixelGetColor(x - rollOffset + dx, y + dy)
+				r := (color >> 16) & 255, g := (color >> 8) & 255, b := color & 255
+				green += g > r * 1.5 && g > b * 1.25
+				color := PixelGetColor(x + rollOffset + dx, y + dy)
+				r := (color >> 16) & 255, g := (color >> 8) & 255, b := color & 255
+				red += r > g * 1.6 && r > b * 1.25
+			}
+		return green >= 2 && red >= 2
+	}
+	SSA_ResultVisible(yOffset) {
+		global windowX, windowY, windowWidth, windowHeight
+		x := windowX + windowWidth//2 + 20
+		y := windowY + yOffset + Round(0.4 * windowHeight + 20)
+		yellow := 0
+		for dx in [8, 85, 165]
+			for dy in [10, 55, 100] {
+				color := PixelGetColor(x + dx, y + dy)
+				r := (color >> 16) & 255, g := (color >> 8) & 255, b := color & 255
+				yellow += r > 170 && g > 140 && b < 150 && Abs(r - g) < 70
+			}
+		return yellow >= 5
+	}
+	SSA_ReadOcrText(x, y, w, h) {
+		global ocr_language
+		pBitmap := Gdip_BitmapFromScreen(x "|" y "|" w "|" h)
+		if pBitmap <= 0
+			throw Error("Unable to capture the SSA result.")
+		resized := Gdip_CreateBitmap(w * 3 + 20, h * 3 + 20), graphics := 0, hBitmap := 0
+		try {
+			graphics := Gdip_GraphicsFromImage(resized)
+			Gdip_GraphicsClear(graphics, 0xFFFFFFFF)
+			Gdip_SetInterpolationMode(graphics, 7), Gdip_SetPixelOffsetMode(graphics, 2)
+			matrix := "0.299|0.299|0.299|0|0|0.587|0.587|0.587|0|0|0.114|0.114|0.114|0|0|0|0|0|1|0|0|0|0|0|1"
+			Gdip_DrawImage(graphics, pBitmap, 10, 10, w * 3, h * 3, 0, 0, w, h, matrix)
+			Gdip_DeleteGraphics(graphics), graphics := 0
+			hBitmap := Gdip_CreateHBITMAPFromBitmap(resized)
+			stream := HBitmapToRandomAccessStream(hBitmap)
+			return StrSplit(ocr(stream, ocr_language), "``n")
+		} finally {
+			if hBitmap
+				DeleteObject(hBitmap)
+			if graphics
+				Gdip_DeleteGraphics(graphics)
+			if resized
+				Gdip_DisposeImage(resized)
+			Gdip_DisposeImage(pBitmap)
+		}
+	}
+	SSA_OcrHasFullRoll(lines, doublePassive, &ocrSegments, &passiveCount) {
+		static ranges := Map("pollen", [5, 20], "white", [15, 70], "red", [15, 70], "blue", [15, 70], "gath", [15, 70], "convert", [105, 125], "critical", [1, 7], "instant", [3, 12], "ability", [1, 7])
+		ocrSegments := []
+		foundStats := Map()
+		foundPassives := Map()
+		for _, line in lines {
+			if (line = "")
+				continue
+			lower := StrLower(line)
+			for _, segRaw in StrSplit(lower, "|") {
+				seg := Trim(segRaw)
+				if (seg = "")
+					continue
+				normSeg := NormalizeOCRLine(seg)
+				tokens := (normSeg = "") ? [] : StrSplit(normSeg, " ")
+				SSA_CorrectTokens(tokens)
+				ocrSegments.Push({ seg: seg, tokens: tokens })
+				for _, key in ["white", "red", "blue", "pollen", "convert", "critical", "instant", "ability", "gath"]
+					if !foundStats.Has(key) && SSA_StatLineMatch(key, tokens) && (value := SSA_ParseStatValue(seg, key)) >= ranges[key][1] && value <= ranges[key][2]
+						foundStats[key] := 1
+				for _, key in ["pop", "scorch", "gummy", "guiding", "saw", "shower"]
+					if !foundPassives.Has(key) && SSA_SidePassiveMatch(key, tokens)
+						foundPassives[key] := 1
+			}
+		}
+		passiveCount := foundPassives.Count
+		return (foundStats.Count = 5 && passiveCount >= (doublePassive ? 2 : 1))
+	}
+	SSA_Log(message) {
+		static logCount := 0
+		logCount += 1
+		logPath := ".\\settings\\ssa_debug.txt"
+		if (logCount = 1 || Mod(logCount, 50) = 0)
+			SSA_TrimLog(logPath)
+		FileAppend("[" A_Hour ":" A_Min ":" A_Sec "] " message "``r``n", logPath)
+	}
+	SSA_TrimLog(logPath) {
+		maxBytes := 262144
+		maxLines := 400
+		if !FileExist(logPath)
+			return
+		size := FileGetSize(logPath)
+		if (size <= maxBytes)
+			return
+		f := FileOpen(logPath, "r")
+		if !f
+			return
+		readBytes := Min(size, 65536)
+		f.Seek(-readBytes, 2)
+		tail := f.Read()
+		f.Close()
+		tail := RTrim(tail, "``r``n")
+		if (tail = "")
+			return
+		lines := StrSplit(tail, "``n", "``r")
+		start := Max(1, lines.Length - (maxLines - 1))
+		newText := ""
+		for idx, line in lines {
+			if (idx < start)
+				continue
+			newText .= line "``r``n"
+		}
+		f := FileOpen(logPath, "w")
+		if !f
+			return
+		f.Write(newText)
+		f.Close()
+	}
+	SSA_ParseStatValue(line, key) {
+		cleaned := StrLower(line)
+		cleaned := RegExReplace(cleaned, "i)x\s*[li]", "x1")
+		cleaned := RegExReplace(cleaned, "(\d)\s+(?=\d)", "$1")
+		cleaned := RegExReplace(cleaned, "(\.)\s+(?=\d)", "$1")
+		if (key = "convert") {
+			if RegExMatch(cleaned, "i)x?\s*([0-9lios.\s]+)\s*convert\s*rate", &m) {
+				raw := RegExReplace(m[1], "\s+", "")
+				raw := SSA_NormalizeNumberToken(raw)
+				raw := RegExReplace(raw, "[^0-9.]", "")
+				if RegExMatch(raw, "^[0-9]+(?:\.[0-9]+)?$") {
+					val := raw + 0
+					if (val >= 1.0 && val <= 2.0)
+						return Round(val * 100)
+				}
+			}
+			return 0
+		}
+		if RegExMatch(cleaned, "i)([0-9lios]+(?:\s*[0-9lios]+)*)\s*%", &m) {
+			raw := RegExReplace(m[1], "\s+", "")
+			raw := SSA_NormalizeNumberToken(raw)
+			if RegExMatch(raw, "^[0-9]+$")
+				return Integer(raw)
+		}
+		return 0
+	}
+	NormalizeOCRLine(line) {
+		line := StrLower(line)
+		line := StrReplace(line, "0", "o")
+		line := StrReplace(line, "1", "l")
+		line := StrReplace(line, "5", "s")
+		norm := RegExReplace(line, "[^a-z]+", " ")
+		return Trim(RegExReplace(norm, "\s+", " "))
+	}
+	SSA_StatLineMatch(key, tokens) {
+		if (tokens.Length = 0)
+			return false
+		if (key = "pollen") {
+			if !SSA_TokenMatch(tokens, "pollen")
+				return false
+			for _, forbid in ["red", "blue", "white", "bee", "gath", "gather"]
+				if SSA_TokenMatch(tokens, forbid)
+					return false
+			return true
+		}
+		if (key = "critical")
+			return SSA_TokenMatch(tokens, "critical") && SSA_TokenMatch(tokens, "chance")
+		if (key = "instant")
+			return SSA_TokenMatch(tokens, "instant") && SSA_TokenMatch(tokens, "conversion")
+		if (key = "ability")
+			return SSA_TokenMatch(tokens, "ability") && SSA_TokenMatch(tokens, "rate")
+		if (key = "gath")
+			return SSA_TokenMatch(tokens, "gather") && SSA_TokenMatch(tokens, "pollen")
+		if (key = "convert")
+			return SSA_TokenMatch(tokens, "convert") && SSA_TokenMatch(tokens, "rate")
+		if (key = "red" || key = "blue" || key = "white")
+			return SSA_TokenMatch(tokens, key) && SSA_TokenMatch(tokens, "pollen")
+		return false
+	}
+	SSA_TokenMatch(tokens, word, maxDist := "") {
+		if (maxDist = "")
+			maxDist := (StrLen(word) >= 6) ? 2 : 1
+		for _, token in tokens {
+			if (token = word)
+				return true
+			if (Abs(StrLen(token) - StrLen(word)) <= maxDist && LevenshteinDistance(token, word) <= maxDist)
+				return true
+		}
+		return false
+	}
+	SSA_CorrectToken(token) {
+		lower := StrLower(token)
+		static aliases := Map(
+			"cather", "gather",
+			"ather", "gather",
+			"abitity", "ability",
+			"cummy", "gummy",
+			"gurnrny", "gummy",
+			"gurnmy", "gummy",
+			"gurnny", "gummy",
+			"xl", "x1")
+		if aliases.Has(lower)
+			return aliases[lower]
+		static targets := [
+			"gather", "ability", "critical", "chance", "instant", "conversion",
+			"convert", "rate", "pollen", "red", "blue", "white", "bee",
+			"scorching", "guiding", "shower", "saw", "pop", "gummy",
+			"passive", "star", "replace"
+		]
+		for _, target in targets {
+			if (lower = target)
+				return lower
+			maxDist := (StrLen(target) >= 6) ? 2 : 1
+			if (Abs(StrLen(lower) - StrLen(target)) <= maxDist && LevenshteinDistance(lower, target) <= maxDist)
+				return target
+		}
+		return lower
+	}
+	SSA_NormalizeNumberToken(token) {
+		cleaned := RegExReplace(token, "i)[li]", "1")
+		cleaned := RegExReplace(cleaned, "i)o", "0")
+		return RegExReplace(cleaned, "i)s", "5")
+	}
+	SSA_CorrectTokens(tokens) {
+		for idx, token in tokens
+			tokens[idx] := SSA_CorrectToken(token)
+	}
+	SSA_SidePassiveMatch(key, tokens) {
+		static passiveTokens := Map(
+			"pop", [["pop"], ["star"]],
+			"scorch", [["scorch", "scorching"], ["star"]],
+			"gummy", [["gummy", "cummy", "gurnrny", "gurnmy", "gurnny"], ["star"]],
+			"guiding", [["guiding"], ["star"]],
+			"saw", [["saw"], ["star"]],
+			"shower", [["shower"], ["star"]])
+		if (!passiveTokens.Has(key) || tokens.Length = 0)
+			return false
+		for _, group in passiveTokens[key]
+			if !SSA_TokenMatchAny(tokens, group)
+				return false
+		return true
+	}
+	SSA_TokenMatchAny(tokens, candidates) {
+		for _, cand in candidates
+			if SSA_TokenMatch(tokens, cand)
+				return true
+		return false
+	}
+	ssa_subHoney(amount) {
+		global HoneyLimit, HoneyLimitRemainingB, HoneyLimitBase
+		if (!HoneyLimit || HoneyLimit = "0")
+			return 1
+		if (HoneyLimitBase != HoneyLimit) {
+			if !RegExMatch(HoneyLimit, "^\d+$", &out)
+				return 1
+			HoneyLimitBase := HoneyLimit
+			HoneyLimitRemainingB := Integer(out[0]) * 1000
+		}
+		if (HoneyLimitRemainingB <= 0)
+			return -2
+		if (HoneyLimitRemainingB < amount)
+			return -2
+		HoneyLimitRemainingB -= amount
+		return 1
 	}
 	closeFunction(*) {
 		global xPos, yPos
-		Gdip_Shutdown(pToken)
+		try SSA_ProcessPendingStats()
 		ReplaceSystemCursors()
 		try {
 			mgui.getPos(&xp, &yp)
@@ -9561,6 +10166,12 @@ blc_mutations(*) {
 			IniWrite(xpos, ".\settings\mutations.ini", "GUI", "xpos")
 			IniWrite(ypos, ".\settings\mutations.ini", "GUI", "ypos")
 		}
+		if IsSet(ssaStatsInputs)
+			for name, statGui in ssaStatsInputs
+				try statGui.Destroy()
+		try honeyGui.Destroy()
+		try mgui.Destroy()
+		Gdip_Shutdown(pToken)
 	}
 	HBitmapToRandomAccessStream(hBitmap) {
 		static IID_IRandomAccessStream := "{905A0FE1-BC53-11DF-8C49-001E4FC686DA}"
@@ -9781,7 +10392,9 @@ nm_ContributorsImage(page:=1, contributors:=""){
 			, ["mis.c",0xffa174fe,"https://github.com/misc-et"]
 			, ["ninju",0xffe6a157,"727937385274540046"]
 			, ["Dully176",0xff138718,"522940239904243712"]
-			, ["nooby", 0xff915dd5,"https://n-by.me"]
+			, ["nooby",0xff915dd5,"https://n-by.me"]
+			, ["Myurius",0xff9900ff,"398221420330614796"]
+			, ["prodbyichigo",0xffc5faf7,"715232319274745947"]
 		]
 
 		testers := [
@@ -10117,16 +10730,6 @@ nm_testButton(*){
 		FieldName:=FieldPattern:=FieldPatternSize:=FieldReturnType:=FieldSprinklerLoc:=FieldRotateDirection:=""
 		FieldUntilPack:=FieldPatternReps:=FieldPatternShift:=FieldSprinklerDist:=FieldRotateTimes:=FieldDriftCheck:=FieldPatternInvertFB:=FieldPatternInvertLR:=FieldUntilMins:=0
 
-		nm_CameraRotation(Dir, count) {
-			Static LR := 0, UD := 0, init := OnExit((*) => send("{" Rot%(LR > 0 ? "Left" : "Right")% " " Mod(Abs(LR), 8) "}{" Rot%(UD > 0 ? "Up" : "Down")% " " Abs(UD) "}"), -1)
-			send "{" Rot%Dir% " " count "}"
-			Switch Dir,0 {
-				Case "Left": LR -= count
-				Case "Right": LR += count
-				Case "Up": UD -= count
-				Case "Down": UD += count
-			}
-		}
 		' nm_PathVars()
 		)
 	)
@@ -10137,7 +10740,7 @@ nm_priorityListGui(*) {
 
 	try ProcessClose(PGUIPID)
 
-	script := 
+	script :=
 	(
 	'
 	#NoTrayIcon
@@ -10152,7 +10755,7 @@ nm_priorityListGui(*) {
 	#Include "%A_ScriptDir%\nm_image_assets\webhook_gui\bitmaps.ahk"
 
 	;;config
-	defaultList := ["Night", "Mondo", "Planter", "Bugrun", "Collect", "QuestRotate", "Boost", "GoGather"]
+	defaultList := ["Night", "Mondo", "Planter", "Bugrun", "Collect", "Quest", "Boost", "GoGather"]
 	priorityList := []
 	for i in StrSplit(' priorityListNumeric ')
 		priorityList.push(defaultList[i])
@@ -10178,8 +10781,8 @@ nm_priorityListGui(*) {
 	textColor := "0xffffffff"
 	itemsColor := "0xff323942"
 	accentColors := [
-		"0xFFF24646", "0xFFF34F4F", "0xFFF45858", "0xFFF56161", 
-		"0xFFF66A6A", "0xFFF77373", "0xFFF87C7C", "0xFFF98585", 
+		"0xFFF24646", "0xFFF34F4F", "0xFFF45858", "0xFFF56161",
+		"0xFFF66A6A", "0xFFF77373", "0xFFF87C7C", "0xFFF98585",
 		"0xFFFA8E8E", "0xFFFB9797", "0xFFF9B5B5"
 	]
 
@@ -10229,7 +10832,7 @@ nm_priorityListGui(*) {
 			Gdip_DrawLine(G, pPen, groupw-20, groupy + 20, groupw-5, groupy + 20), Gdip_DeletePen(pPen)
 		}
 		if IsSet(movingItem) && !IsSet(drop) {
-			groupy := (mouseY > priorityList.Length * 34+3) ? priorityList.Length * 34+3 : mouseY < 44 ? 44 : mouseY 
+			groupy := (mouseY > priorityList.Length * 34+3) ? priorityList.Length * 34+3 : mouseY < 44 ? 44 : mouseY
 			Gdip_FillRoundedRectangle(G, pBrush := Gdip_BrushCreateSolid("0x99323942"), groupx, groupy, groupw, grouph, 8), Gdip_DeleteBrush(pBrush)
 			Gdip_TextToGraphics(G, movingItem, "x" groupx+8 " y" groupY + 7 " s15 c99ffffff Bolder","Arial")
 			Gdip_DrawLine(G, pPen := Gdip_CreatePen(accentColors[10], 3), groupw-20, groupy + 10, groupw-5, groupy + 10)
@@ -10266,7 +10869,7 @@ nm_priorityListGui(*) {
 			case "close":
 				ExitApp()
 			case "Reset":
-				priorityList := ["Night", "Mondo", "Planter", "Bugrun", "Collect", "QuestRotate", "Boost", "GoGather"]
+				priorityList := ["Night", "Mondo", "Planter", "Bugrun", "Collect", "Quest", "Boost", "GoGather"]
 				updateInt("priorityListNumeric", 12345678)
 				nm_priorityGui()
 			case "ToolTip":
@@ -10346,6 +10949,7 @@ nm_copyDebugLog(param:="", *) {
 	, robloxtype:="", robloxpath:=""
 
 	fromRC := (param is number && param = 1)
+	hdrEnabled := nm_isHDREnabled()
 
 	SetCursor("IDC_APPSTARTING")
 
@@ -10355,13 +10959,14 @@ nm_copyDebugLog(param:="", *) {
 	<NM Debug>'
 	header("PC Info", "`n")
 	PcInfo()
+	point("HDR", hdrEnabled ? "Enabled" : "Disabled")
 
 	header("Macro Info")
 	MacroInfo()
 
 	header("Roblox Info")
 	RobloxInfo()
-	
+
 	header("Detected Problems")
 	DetectedProblems()
 
@@ -10380,7 +10985,7 @@ nm_copyDebugLog(param:="", *) {
 	header(text, newlines:="`n`n") => newlines "# " text
 	point(label, text) => "`n- " label ": " text
 	path(text) => "``" text "``"
- 
+
 	PcInfo(){
 		static DisplayScale := Map(
 		96, 100,
@@ -10389,7 +10994,7 @@ nm_copyDebugLog(param:="", *) {
 		192, 200
 		)
 		if fromRC {
-			return 
+			return
 			(
 			'%OS%'
 			point("Resolution", A_ScreenWidth 'x' A_ScreenHeight ' (' DisplayScale[A_ScreenDPI] '%)')
@@ -10421,10 +11026,10 @@ nm_copyDebugLog(param:="", *) {
 		)
 	}
 	MacroInfo(){
-		return 
+		return
 		(
 			point("AHK Version", A_AhkVersion (A_AhkPath = A_WorkingDir '\submacros\AutoHotkey32.exe' ? ' (built-in)' : ' (installed)'))
-			point("Natro Version", VersionID ((VerCompare(VersionID, LatestVer) < 0) ? ' (outdated)' : ''))	
+			point("Natro Version", VersionID ((VerCompare(VersionID, LatestVer) < 0) ? ' (outdated)' : ''))
 			point("Installation Path", path(StrReplace(A_WorkingDir, EnvGet("USERPROFILE"), '%USERPROFILE%')))
 		)
 	}
@@ -10435,9 +11040,9 @@ nm_copyDebugLog(param:="", *) {
 			robloxpath := nm_GetRobloxUWPPath()
 		else
 			robloxpath := nm_GetRobloxWebPath()
-		if robloxpath 
+		if robloxpath
 			robloxpath := Trim(StrReplace(StrReplace(StrReplace(robloxpath, EnvGet("USERPROFILE"), '%USERPROFILE%'), '%1', ''), '"', ''))
-		return 
+		return
 		(
 			(robloxpath ? point("Path", path(robloxpath)) : '')
 			point("Default app", robloxtype)
@@ -10448,6 +11053,7 @@ nm_copyDebugLog(param:="", *) {
 		problems := 0
 		return (
 			checkProblem((A_ScreenDPI != 96), 'Display scale is not set to 100%')
+			checkProblem(hdrEnabled, 'HDR is enabled and may interfere with image detection')
 			checkProblem((robloxtype = RobloxTypes.NotFound || robloxtype = RobloxTypes.Custom), 'Roblox not found or using a custom install')
 			checkProblem((robloxtype = RobloxTypes.Bootstrapper), 'Using custom bootstrapper (e.g. Bloxstrap), check config')
 			checkProblem((A_ScreenHeight <= 600) || (A_ScreenWidth <= 1300), 'Low screen resolution')
@@ -10472,7 +11078,7 @@ nm_copyDebugLog(param:="", *) {
 		loop parse latestLogs, '`r`n' {
 			if InStr(A_LoopField, 'Error') || InStr(A_LoopField, 'Warning') || InStr(A_LoopField, 'Failed'){
 				issues .= A_LoopField '`n'
-				if ++totalissues > 10	
+				if ++totalissues > 10
 					break
 			}
 		}
@@ -10531,11 +11137,11 @@ robloxFPSGui(*) {
 			if robloxtype = RobloxTypes.Web {
 				while WinExist("ahk_exe RobloxPlayerBeta.exe") || WinExist("ahk_exe ApplicationFrameHost.exe")
 					if MsgBox("Please close Web Roblox before applying FPS changes.", , 0x40135) != "Retry"
-						continue 2 
+						continue 2
 			} else {
 				while WinExist("ahk_exe ApplicationFrameHost.exe")
 					if MsgBox("Please close UWP Roblox before applying FPS changes.", , 0x40135) != "Retry"
-						continue 2 
+						continue 2
 			}
 			try {
 				xml := FileRead(xmlpath)
@@ -10566,10 +11172,9 @@ robloxFPSGui(*) {
 nm_Start(){
 	ActivateRoblox()
 	global serverStart := nowUnix()
-	Loop 
+	Loop
 		for i in priorityList
 			(%"nm_" i%)()
-	nm_planter() => (mp_Planter(),ba_planter())
 }
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -10594,13 +11199,13 @@ nm_BeesmasInterrupt() {
 	return ((beesmasActive = 1) && (BeesmasGatherInterruptCheck = 1)
 		&& ((StockingsCheck && (now-LastStockings)>3600)
 		|| (FeastCheck && (now-LastFeast)>5400)
-		|| (RBPDelevelCheck && (now-LastRBPDelevel)>10800)
+		|| (RBPDelevelCheck && MoveMethod != "Walk" && now - LastRBPDelevel > 10800)
 		|| (GingerbreadCheck && (now-LastGingerbread)>7200)
 		|| (SnowMachineCheck && (now-LastSnowMachine)>7200)
 		|| (CandlesCheck && (now-LastCandles)>14400)
 		|| (SamovarCheck && (now-LastSamovar)>21600)
 		|| (LidArtCheck && (now-LastLidArt)>28800)
-		|| (GummyBeaconCheck && (now-LastGummyBeacon)>28800)
+		|| (GummyBeaconCheck && MoveMethod != "Walk" && now - LastGummyBeacon > 28800)
 		|| (WinterMemoryMatchCheck && (now-LastWinterMemoryMatch)>14400))
 	)
 }
@@ -10617,25 +11222,25 @@ nm_BugrunInterrupt() {
 			|| (RileyQuestCheck && RileyQuestGatherInterruptCheck && RileyAll)
 			|| (BuckoQuestCheck && BuckoQuestGatherInterruptCheck && BuckoRhinoBeetles))
 			&& ((now-LastBugrunRhinoBeetles)>floor(330*multiplier)))
-		|| (((BugrunInterruptCheck && BugrunSpiderCheck)
+		|| (HiveBees >= 5 && ((BugrunInterruptCheck && BugrunSpiderCheck)
 			|| (PolarQuestCheck && PolarQuestGatherInterruptCheck && QuestSpider)
 			|| (RileyQuestCheck && RileyQuestGatherInterruptCheck && RileyAll))
 			&& ((now-LastBugrunSpider)>floor(1830*multiplier)))
-		|| (((BugrunInterruptCheck && BugrunMantisCheck)
+		|| (HiveBees >= 10 && ((BugrunInterruptCheck && BugrunMantisCheck)
 			|| (PolarQuestCheck && PolarQuestGatherInterruptCheck && QuestMantis)
 			|| (RileyQuestCheck && RileyQuestGatherInterruptCheck && RileyAll)
 			|| (BuckoQuestCheck && BuckoQuestGatherInterruptCheck && BuckoMantis))
 			&& ((now-LastBugrunMantis)>floor(1230*multiplier)))
-		|| (((BugrunInterruptCheck && BugrunScorpionsCheck)
+		|| (HiveBees >= 15 && ((BugrunInterruptCheck && BugrunScorpionsCheck)
 			|| (PolarQuestCheck && PolarQuestGatherInterruptCheck && QuestScorpions)
 			|| (RileyQuestCheck && RileyQuestGatherInterruptCheck && (RileyScorpions || RileyAll)))
 			&& ((now-LastBugrunScorpions)>floor(1230*multiplier)))
-		|| (((BugrunInterruptCheck && BugrunWerewolfCheck)
+		|| (HiveBees >= 15 && ((BugrunInterruptCheck && BugrunWerewolfCheck)
 			|| (PolarQuestCheck && PolarQuestGatherInterruptCheck && QuestWerewolf)
 			|| (RileyQuestCheck && RileyQuestGatherInterruptCheck && RileyAll))
-			&& ((now-LastBugrunWerewolf)>floor(3600*multiplier))))
+			&& ((now-LastBugrunWerewolf)>floor(3630*multiplier))))
 }
-nm_GatherBoostInterrupt() => (now := nowUnix(), ((now-GatherFieldBoostedStart<900) || (now-LastGlitter<900) || nm_boostBypassCheck()))
+nm_GatherBoostInterrupt(ignoreGlitter := false) => (now := nowUnix(), ((now - GatherFieldBoostedStart < 900) || (!ignoreGlitter && now - LastGlitter < 900) || nm_boostBypassCheck()))
 nm_MemoryMatchInterrupt() {
 	global MemoryMatchInterruptCheck
 	now := nowUnix()
@@ -10729,7 +11334,7 @@ nm_setStatus(newState:=0, newObjective:=0){
 			status_number := num
 			if WinExist("StatMonitor.ahk ahk_class AutoHotkey")
 				try PostMessage 0x5554, status_number, 60 * A_Min + A_Sec
-			if WinExist("background.ahk ahk_class AutoHotkey")
+			if WinExist("Background.ahk ahk_class AutoHotkey")
 				try PostMessage 0x5555, status_number, nowUnix()
 		}
 	}
@@ -10742,121 +11347,6 @@ nm_updateAction(action){
 	if(CurrentAction!=action){
 		PreviousAction:=CurrentAction
 		CurrentAction:=action
-	}
-}
-nm_PlanterDetection()
-{
-	static pBMProgressStart, pBMProgressEnd, pBMRemain
-
-	;defines the bitmaps via hex color
-	if !(IsSet(pBMProgressStart) && IsSet(pBMProgressEnd) && IsSet(pBMRemain))
-	{
-		pBMProgressStart := Gdip_CreateBitmap(1,8)
-		pGraphics := Gdip_GraphicsFromImage(pBMProgressStart), Gdip_GraphicsClear(pGraphics, 0xff86d570), Gdip_DeleteGraphics(pGraphics)
-		pBMProgressEnd := Gdip_CreateBitmap(1,2)
-		pGraphics := Gdip_GraphicsFromImage(pBMProgressEnd), Gdip_GraphicsClear(pGraphics, 0xff86d570), Gdip_DeleteGraphics(pGraphics)
-		pBMRemain := Gdip_CreateBitmap(1,8)
-		pGraphics := Gdip_GraphicsFromImage(pBMRemain), Gdip_GraphicsClear(pGraphics, 0xff567848), Gdip_DeleteGraphics(pGraphics)
-	}
-
-	ActivateRoblox()
-	GetRobloxClientPos()
-	pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|" windowHeight)
-
-	if ((sPlanterStart := Gdip_ImageSearch(pBMScreen, pBMProgressStart, &PStart, , , , , , , 5)) = 1) {
-		x := SubStr(PStart, 1, InStr(PStart, ",")-1), y := SubStr(PStart, InStr(PStart, ",")+1)
-		sPlanterEnd := Gdip_ImageSearch(pBMScreen, pBMProgressEnd, &PEnd, x, y, , y+2, , , 8)
-		sPBarEnd := Gdip_ImageSearch(pBMScreen, pBMRemain, &PBarEnd, x, y, , y+8, , , 8)
-	}
-
-	Gdip_DisposeImage(pBMScreen)
-
-	if !((sPlanterStart = 0) || (sPlanterEnd = 0) || (sPBarEnd = 0))
-	{
-		cx2 := SubStr(PEnd, 1, InStr(PEnd, ",")-1)+1, dx2 := SubStr(PBarEnd, 1, InStr(PBarEnd, ",")-1)+1
-		PlanterBarRemain := Round((dx2-cx2)/(dx2-x)*100, 2)
-		PlanterBarProgress := (cx2-x)/(dx2-x)
-		return PlanterBarProgress
-	}
-	else
-		return 0
-}
-nm_PlanterTimeUpdate(FieldName, SetStatus := 1)
-{
-	global
-	local i, field, k, v, r:=0, PlanterGrowTime, PlanterBarProgress, CurrentPlanterBarProgress, NewPlanterBarProgress, VerifiedPlanterBarProgress
-
-	Loop 3
-	{
-		i := A_Index
-		if ((((PlanterMode = 2) && HarvestFullGrown) || ((PlanterMode = 1) && (PlanterHarvestFull%i% = "Full"))) && (PlanterField%i% = FieldName))
-		{
-			field := StrReplace(FieldName, " ")
-			for k,v in %field%Planters
-			{
-				if (v[1] = PlanterName%i%)
-				{
-					PlanterGrowTime := v[4]
-					break
-				}
-			}
-
-			sendinput "{" RotUp " 4}"
-			Sleep 200
-
-			; get prior PlanterBarProgress bounds for comparison
-			CurrentPlanterBarProgress := 1 - ((PlanterHarvestTime%i% - nowUnix()) / 3600 / PlanterGrowTime)  ; PlanterBarProgress0
-
-			Loop 20
-			{
-				if (((PlanterBarProgress := nm_PlanterDetection()) > 0) && PlanterBarProgress <= 1)
-				{
-					; if new estimate within +/-10%, update
-					if (Abs(PlanterBarProgress - CurrentPlanterBarProgress) <= 0.10)
-					{
-						PlanterHarvestTime%i% := nowUnix() + Round((1 - PlanterBarProgress) * PlanterGrowTime * 3600)
-						IniWrite PlanterHarvestTime%i%, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" i
-						(SetStatus) && nm_setStatus("Detected", PlanterName%i% "`nField: " FieldName " - Est. Progress: " Round(PlanterBarProgress*100) "%")
-						;NewPlanterBarProgress := PlanterBarProgress  ; variable only needed here for testing status update
-						break
-					}
-					else ; if new estimate not within +/-10%, screenshot again
-					{
-						NewPlanterBarProgress := PlanterBarProgress  ; PlanterBarProgress1
-
-						sleep 2000
-
-						sendinput "{" RotRight " 2}"
-						sleep 100
-						PlanterBarProgress := nm_PlanterDetection()
-						sendinput "{" RotLeft " 2}"
-						sleep 100
-
-						; if second screenshot within +/-10% of first, update
-						if ((PlanterBarProgress > 0) && (PlanterBarProgress <= 1) && (Abs(PlanterBarProgress - NewPlanterBarProgress) <= 0.10))
-						{
-							VerifiedPlanterBarProgress := PlanterBarProgress  ; PlanterBarProgress2, variable only needed for testing status update
-							PlanterBarProgress := (NewPlanterBarProgress + PlanterBarProgress) / 2
-
-							PlanterHarvestTime%i% := nowUnix() + Round((1 - PlanterBarProgress) * PlanterGrowTime * 3600)
-							IniWrite PlanterHarvestTime%i%, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" i
-							(SetStatus) && nm_setStatus("Detected", PlanterName%i% "`nField: " FieldName " - Est. Progress: " Round(PlanterBarProgress*100) "%")
-							break
-						}
-					}
-				}
-
-				Sleep 100
-				sendinput "{" ZoomOut "}"
-				if (A_Index = 10)
-				{
-					sendinput "{" RotLeft " 2}"
-					r := 1
-				}
-			}
-			sendinput "{" RotDown " 4}" ((r = 1) ? "{" RotRight " 2}" : "")
-			Sleep 500
-		}
 	}
 }
 ;syspalk if you're reading this hi
@@ -10877,7 +11367,7 @@ nm_HealthDetection(w:=0)
 	if w = 1 ; king beetle, right half search only to avoid false detections
 		pBMScreen := Gdip_BitmapFromScreen((windowX + windowWidth//2) "|" windowY "|" windowWidth//2 "|" windowHeight)
 	else
-		pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|" windowHeight)	
+		pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|" windowHeight)
 	G := Gdip_GraphicsFromImage(pBMScreen)
 	pBrush := Gdip_BrushCreateSolid(0xff000000)
 	while ((Gdip_ImageSearch(pBMScreen, pBMHealth, &HPStart, , , , , , , 5) > 0) || (Gdip_ImageSearch(pBMScreen, pBMDamage, &HPStart, , , , , , , 5) > 0))
@@ -11040,224 +11530,265 @@ PostSubmacroMessage(submacro, args*){
 		try PostMessage(args*)
 	DetectHiddenWindows 0
 }
-nm_Reset(checkAll:=1, wait:=2000, convert:=1, force:=0){
+nm_Reset(checkAll := 1, wait := 2000, convert := 1, force := 0)
+{
 	global resetTime, youDied, KeyDelay, SC_E, SC_Esc, SC_R, SC_Enter, RotRight, RotLeft, RotUp, RotDown, ZoomOut, objective, AFBrollingDice, AFBuseGlitter, AFBuseBooster, currentField, HiveConfirmed, GameFrozenCounter, bitmaps
-	;check for game frozen conditions
-	if (GameFrozenCounter>=3) { ;3 strikes
+	static hivedown := 0
+
+	; Game frozen conditions - 3 strikes
+	if GameFrozenCounter >= 3
+	{
 		nm_setStatus("Detected", "Roblox Game Frozen, Restarting")
 		CloseRoblox()
-		GameFrozenCounter:=0
+		GameFrozenCounter := 0
 	}
+
 	DisconnectCheck()
 	nm_setShiftLock(0)
-	nm_OpenMenu()
-	if(youDied && !(instr(objective, "mondo") || CheckNight)){ ; add extra time if player died before reset expect when fighting bosses
-		wait:=max(wait, 20000)
-	}
-	;mondo or coconut crab likely killed you here! skip over this field if possible
-	if(youDied && (currentField="mountain top" || currentField="coconut"))
-		nm_currentFieldDown()
-	youDied:=0
-	nm_AutoFieldBoost(currentField) ; start rolling dice in background() if needed
+	nm_openMenu()
+	ActivateRoblox()
+	GetRobloxClientPos()
+	offsetY := GetYOffset()
 
-	; High priority interrupts. Will interrupt any reset not marked with the checkAll flag. Added to avoid infinite recursion
-	if checkAll {
+	; High prio interrupts + Field boost + Did i get killed by mondo or crab
+	if youDied && (currentField = "Coconut" || currentField = "Mountain Top")
+		nm_currentFieldDown(currentField)
+
+	youDied := 0
+	nm_AutoFieldBoost(currentField)
+
+	; Will interrupt any reset not marked with the checkAll flag. Added to avoid infinite recursion
+	if CheckAll = 1
+	{
 		nm_fieldBoostBooster()
 		nm_Night()
 	}
-	if(force=1) {
-		HiveConfirmed:=0
+
+	if Force = 1
+		HiveConfirmed := 0
+
+	; Check if perfstats covering polar power here
+	pBMBuffs := Gdip_BitmapFromScreen(windowX "|" windowY+offsetY+30 "|" windowWidth "|50")
+	if (!Gdip_ImageSearch(pBMBuffs, bitmaps["Polar"]) && Gdip_ImageSearch(pBMBuffs, bitmaps["PolarVignette"]))
+	{
+		Gdip_DisposeImage(pBMBuffs)
+		Send("^{F7}"), Sleep(500)
+		pBMBuffs := Gdip_BitmapFromScreen(windowX "|" windowY+offsetY+30 "|" windowWidth "|50")  ;  retake screenshot
+		if (!Gdip_ImageSearch(pBMBuffs, bitmaps["Polar"]) && Gdip_ImageSearch(pBMBuffs, bitmaps["PolarVignette"]))
+			Send("^{F7}") ; revert changes, perf stats arent the issue
 	}
-	while (!HiveConfirmed) {
-		;failsafe game frozen
-		if(Mod(A_Index, 10) = 0) {
+
+	Gdip_DisposeImage(pBMBuffs)
+
+	While !HiveConfirmed
+	{
+		if (Mod(A_Index, 10) = 0)
+		{
 			nm_setStatus("Closing", "and Re-Open Roblox")
 			CloseRoblox()
 			DisconnectCheck()
 			continue
 		}
+
 		DisconnectCheck()
 		ActivateRoblox()
 		nm_setShiftLock(0)
 		nm_OpenMenu()
-
 		hwnd := GetRobloxHWND()
 		offsetY := GetYOffset(hwnd)
-		;check that performance stats is disabled
 		GetRobloxClientPos(hwnd)
-		pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY+offsetY+36 "|" windowWidth "|24")
-		if ((Gdip_ImageSearch(pBMScreen, bitmaps["perfmem"], &pos, , , , , 2, , 5) = 1)
-		&& (Gdip_ImageSearch(pBMScreen, bitmaps["perfwhitefill"], , x := SubStr(pos, 1, (comma := InStr(pos, ",")) - 1), y := SubStr(pos, comma + 1), x + 17, y + 7, 2) = 0)) {
-			if ((Gdip_ImageSearch(pBMScreen, bitmaps["perfcpu"], &pos, x + 17, y, , y + 7, 2) = 1)
-			&& (Gdip_ImageSearch(pBMScreen, bitmaps["perfwhitefill"], , x := SubStr(pos, 1, (comma := InStr(pos, ",")) - 1), y := SubStr(pos, comma + 1), x + 17, y + 7, 2) = 0)) {
-				if ((Gdip_ImageSearch(pBMScreen, bitmaps["perfgpu"], &pos, x + 17, y, , y + 7, 2) = 1)
-				&& (Gdip_ImageSearch(pBMScreen, bitmaps["perfwhitefill"], , x := SubStr(pos, 1, (comma := InStr(pos, ",")) - 1), y := SubStr(pos, comma + 1), x + 17, y + 7, 2) = 0)) {
-					Send "^{F7}"
-				}
-			}
-		}
-		Gdip_DisposeImage(pBMScreen)
-		;check to make sure you are not in dialog before reset
-		Loop 500
-		{
-			GetRobloxClientPos(hwnd)
-			pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-50 "|" windowY+2*windowHeight//3 "|100|" windowHeight//3)
-			if (Gdip_ImageSearch(pBMScreen, bitmaps["dialog"], &pos, , , , , 10, , 3) != 1) {
-				Gdip_DisposeImage(pBMScreen)
-				break
-			}
-			Gdip_DisposeImage(pBMScreen)
-			MouseMove windowX+windowWidth//2, windowY+2*windowHeight//3+SubStr(pos, InStr(pos, ",")+1)-15
-			Click
-			Sleep 150
-		}
-		MouseMove windowX+350, windowY+offsetY+100
-		;check to make sure you are not in a yes/no prompt
-		GetRobloxClientPos(hwnd)
-		pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-250 "|" windowY+windowHeight//2-52 "|500|150")
-		if (Gdip_ImageSearch(pBMScreen, bitmaps["no"], &pos, , , , , 2, , 3) = 1) {
-			MouseMove windowX+windowWidth//2-250+SubStr(pos, 1, InStr(pos, ",")-1), windowY+windowHeight//2-52+SubStr(pos, InStr(pos, ",")+1)
-			Click
-			MouseMove windowX+350, windowY+offsetY+100
-		}
-		Gdip_DisposeImage(pBMScreen)
-		;check to make sure you are not in feed window on accident
-		imgPos := nm_imgSearch("cancel.png",30)
-		If (imgPos[1] = 0){
-			MouseMove windowX+(imgPos[2]), windowY+(imgPos[3])
-			Click
-			MouseMove windowX+350, windowY+offsetY+100
-		}
-		;check to make sure you are not in blender screen
-		BlenderSS := Gdip_BitmapFromScreen(windowX+windowWidth//2 - 275 "|" windowY+Floor(0.48*windowHeight) - 220 "|550|400")
-		if (Gdip_ImageSearch(BlenderSS, bitmaps["CloseGUI"], , , , , , 5) > 0) {
-			MouseMove windowX+windowWidth//2 - 250, windowY+Floor(0.48*windowHeight) - 200
-			Sleep 150
-			click
-		}
-		Gdip_DisposeImage(BlenderSS)
-		;check to make sure you are not in sticker screen
-		pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2 - 275 "|" windowY+4*windowHeight//10-178 "|56|56")
-		if (Gdip_ImageSearch(pBMScreen, bitmaps["CloseGUI"], , , , , , 5) > 0) {
-			MouseMove windowX+windowWidth//2 - 250, windowY+4*windowHeight//10 - 150
-			sleep 150
-			click
-		}
-		Gdip_DisposeImage(pBMScreen)
-		;check to make sure you are not in shop before reset
-		searchRet := nm_imgSearch("e_button.png",30,"high")
-		If (searchRet[1] = 0) {
-			loop 2 {
-				shopG := nm_imgSearch("shop_corner_G.png",30,"right")
-				shopR := nm_imgSearch("shop_corner_R.png",30,"right")
-				If (shopG[1] = 0 || shopR[1] = 0) {
-					sendinput "{" SC_E " down}"
-					Sleep 100
-					sendinput "{" SC_E " up}"
-					Sleep 1000
-				}
-			}
-		}
-		;check to make sure there is not a window open
-		searchRet := nm_imgSearch("close.png",30,"full")
-		If (searchRet[1] = 0) {
-			MouseMove windowX+searchRet[2],windowY+searchRet[3]
-			click
-			MouseMove windowX+350, windowY+offsetY+100
-			Sleep 1000
-		}
-		;check to make sure there is no Memory Match
-		nm_SolveMemoryMatch()
 
-		nm_setStatus("Resetting", "Character " . Mod(A_Index, 10))
-		MouseMove windowX+350, windowY+offsetY+100
-		PrevKeyDelay:=A_KeyDelay
-		SetKeyDelay 250+KeyDelay
+		ClearResidualPrompts()
 
-		resetTime:=nowUnix()
-		PostSubmacroMessage("background", 0x5554, 1, resetTime)
+		nm_SolveMemoryMatch() ; if theres a mem match open solve it before continuing
 
-		;reset
-		ActivateRoblox()
-		GetRobloxClientPos()
+		nm_setStatus("Resetting", "Character " A_Index)
+		resetTime := nowUnix()
+		PostSubmacroMessage("Background", 0x5554, 1, resetTime)
+
+		PrevKeyDelay := A_KeyDelay
+		SetKeyDelay(PrevKeyDelay+200)
 		send "{" SC_Esc "}{" SC_R "}{" SC_Enter "}"
-		n := 0
-		while ((n < 2) && (A_Index <= 80)) {
-			Sleep 100
-			pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|50")
-			n += ((Gdip_ImageSearch(pBMScreen, bitmaps["emptyhealth"], , , , , , 10) || nm_HealthBar()) = (n = 0))
-			Gdip_DisposeImage(pBMScreen)
+		SetKeyDelay(PrevKeyDelay)
+		Sleep 3800 * (a_index) ; Any reset spamming caused by a break in nm_healthdetection will eventually fix itself
+
+		; Temporarily removed
+		; n := 0
+		; loop 80
+		; {
+		; 	pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|50")
+		; 	dead := nm_HealthBar()
+		; 	;0=alive 8 ALIVE FRAMES
+		; 	dead ? n++ : n := 0
+		; 	Gdip_DisposeImage(pBMScreen)
+		; 	if n >= 4
+		; 		break
+		; }
+
+		if nm_HiveCameraDirection() > 0 || nm_ConfirmAtHive()
+		{
+			HiveConfirmed := 1
+			break
 		}
 
-		SetKeyDelay PrevKeyDelay
+		; Dully's Hivecheck for if we spawn at baseplate
 
-		; Nate's quick fix for laggy pcs - Will be removed soon
-		Sleep 2000 + 1000 * A_Index
-
-		; hive check
-		if !atHive() && nm_DetectSpawn() {
+		if nm_DetectSpawn()
+		{
 			Sleep 500
 			GetRobloxClientPos(hwnd)
 			MouseMove windowX+350, windowY+offsetY+100
 			send "{" ZoomOut " 8}"
 			movement := nm_spawnMoveTo(slotMove[HiveSlot])
 			nm_createWalk(movement)
-			KeyWait "F14", "D T5 L"
-			KeyWait "F14", "T20 L"
+			arrived := KeyWait("F14", "D T5 L") && KeyWait("F14", "T20 L")
 			nm_endWalk()
 			sleep 500
-			if atHive()
-				HiveConfirmed := 1
-		} else {
-			nm_SetHiveCameraDirection(4)
-		}
-	}
-	;convert
-	(convert=1) && nm_convert()
-	;ensure minimum delay has been met
-	if((nowUnix()-resetTime)<wait) {
-		remaining:=floor((wait-(nowUnix()-resetTime))/1000) ;seconds
-		if(remaining>5){
-			Sleep 1000
-			nm_setStatus("Waiting", remaining . " Seconds")
-			Sleep (remaining-1)*1000
-		}
-		else {
-			Sleep (remaining*1000) ;miliseconds
+			if arrived
+				break
 		}
 	}
 
-	atHive() {
-		ActivateRoblox()
-		GetRobloxClientPos()
-		pBMScreen := Gdip_BitmapFromScreen(windowX + windowWidth // 2 - 150 "|" windowY + GetYOffset() + 40 "|350|60")
-		success := (Gdip_ImageSearch(pBMScreen, bitmaps["colhey"],,,,,,5) = 1)
-		Gdip_DisposeImage(pBMScreen)
+	if convert = 1
+		nm_convert()
 
-		return success
+	if (nowUnix() - resetTime) < wait
+	{
+		remaining := Floor((wait - (nowUnix() - resetTime)) / 1000)
+
+		if remaining > 5
+			nm_setStatus("Waiting", remaining " Seconds")
+
+		Sleep remaining * 1000
 	}
+
+	return HiveConfirmed
 }
-nm_HealthBar() { 
-	local detection := 0
-	static isDead(c) =>   ((((c) & 0x00FF0000 >= 0x004D0000) && ((c) & 0x00FF0000 <= 0x00830000)) ; 4D4D4D-blackBG|838383-whiteBG
-						&& (((c) & 0x0000FF00 >= 0x00004D00) && ((c) & 0x0000FF00 <= 0x00008300))
-						&& (((c) & 0x000000FF >= 0x0000004D) && ((c) & 0x000000FF <= 0x00000083)))
-	GetRobloxClientPos()
-	pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth-100 "|" windowY+24 "|50|20")
-	if isDead(Gdip_GetPixel(pBMScreen, 25, 12))
-		detection:=1
-	Gdip_DisposeImage(pBMScreen)
-	return detection
-}
-nm_ConfirmAtHive(){
-	pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-200 "|" windowY+offsetY "|400|125")
-	if ((Gdip_ImageSearch(pBMScreen, bitmaps["makehoney"], , , , , , 2, , 2) = 1) || (Gdip_ImageSearch(pBMScreen, bitmaps["collectpollen"], , , , , , 2, , 2) = 1)){
-		Gdip_DisposeImage(pBMScreen)
-		return 1
+
+ClearResidualPrompts()
+{
+	; Function to check for all UI elements which can still be here from other tasks/lag
+	; when they can impede the regular macro operations.
+	static UIElementBitmaps := [
+		{checkBitmap: bitmaps["CloseGUI"], closeBitmap: bitmaps["CloseGUI"], spamClick: false},
+		{checkBitmap: bitmaps["ShopArrowR"], closeBitmap: bitmaps["e_button"], spamClick: false},
+		{checkBitmap: bitmaps["dialog"], closeBitmap: bitmaps["dialog"], spamClick: true},
+	]
+	static UIElementTexts := [
+		{closeText: "No", spamClick: false},
+		{closeText: "Cancel", spamClick: false},
+		{closeText: "Close", spamClick: false}
+	]
+
+
+	pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|" windowHeight)
+
+	for k in UIElementBitmaps
+	{
+		if !Gdip_ImageSearch(pBMScreen, k.checkBitmap)
+			continue
+
+		if Gdip_ImageSearch(pBMScreen, k.closeBitmap, &Pos)
+		{
+			pos := StrSplit(Pos, ",")
+			MouseMove(windowX + pos[1], windowY + pos[2])
+			Sleep(30)
+
+			if k.spamClick
+			{
+				loop 50
+					Click()
+			}
+			else
+				Click()
+		}
 	}
+	for k in UIElementTexts
+	{
+		loop 5
+		{
+			if nm_textPrompt(pBMScreen, k.closeText, &posX, &posY, &ocr_lines)
+			{
+				MouseMove(windowX + posX, windowY + posY)
+				Sleep(30)
+
+				if k.spamClick
+				{
+					loop 50
+						Click()
+				}
+				else
+					Click()
+			}
+		}
+	}
+
 	Gdip_DisposeImage(pBMScreen)
-	return 0
 }
+
+isHoneycomb(h, s, v)
+{
+    ; h = 0-360
+    ; s = 0-100
+    ; v = 0-100
+
+    return (
+        h >= 20 && h <= 55    ; orange/yellowbrown hue
+        && s >= 50            ;  saturated
+        && v >= 20 && v <= 85 ; not too bright
+    )
+}
+nm_HealthBar()
+{
+    GetRobloxClientPos()
+
+    pBM := Gdip_BitmapFromScreen(windowX+windowWidth-100 "|" windowY+24 "|50|20")
+
+    Gdip_LockBits(pBM, 0, 0, 50, 20, &Stride, &Scan0, &BitmapData, 1)
+
+    grey := 0
+    y := 15
+
+    Loop 20
+    {
+        x := 2 + (A_Index-1)*2
+
+        c := NumGet(Scan0 + y*Stride + x*4, "UInt")
+
+        b := c & 255
+        g := (c >> 8) & 255
+        r := (c >> 16) & 255
+
+        grey += Abs(r-g) < 20 && Abs(r-b) < 20 && Abs(g-b) < 20
+    }
+
+    Gdip_UnlockBits(pBM, BitmapData)
+    Gdip_DisposeImage(pBM)
+
+    return grey > 20
+}
+nm_ConfirmAtHive() {
+	global OCREngine, bitmaps, windowX, windowY, windowWidth
+	static prompt_width := 400, prompt_height := 125, variation := 2
+
+	offsetY := GetYOffset()
+	pBMScreen := Gdip_BitmapFromScreen(windowX + (windowWidth-prompt_width)//2 "|" (windowY+offsetY) "|" prompt_width "|" prompt_height)
+	confirmed := false
+
+	for key in ["makehoney", "colhey", "collectpollen"] {
+		if Gdip_ImageSearch(pBMScreen, bitmaps[key], , , , , , variation, , 2) = 1 {
+			confirmed := true
+			break
+		}
+	}
+
+	if !confirmed && OCREngine
+		try confirmed := !!RegExMatch(OCREngine.ReadFromGpBitmap(pBMScreen).Text, "i)\b(?:make\s+honey|honey\W+collect|collect\s+pollen\s+from\s+flowers?)\b")
+
+	Gdip_DisposeImage(pBMScreen)
+	return confirmed
+}
+
 nm_DetectSpawn() { ; some of the code was from hive check, repurposing it here since it seems to reliably detect hive slots even when the stuff is really bad
     ActivateRoblox()
     GetRobloxClientPos()
@@ -11266,7 +11797,7 @@ nm_DetectSpawn() { ; some of the code was from hive check, repurposing it here s
 		send("{" ZoomIn "}"), Sleep(50)
 
 	sconf := windowWidth**2//3200
-    spawnConfirmed := 0
+	spawnConfirmed := 0
 
 	loop 4 {
 		sleep 250
@@ -11275,7 +11806,7 @@ nm_DetectSpawn() { ; some of the code was from hive check, repurposing it here s
 			s := Max(s, Gdip_ImageSearch(pBMScreen, k, , , , , , 5, , , sconf))
 			if (s >= sconf) {
 				Gdip_DisposeImage(pBMScreen)
-				spawnConfirmed := 1 
+				spawnConfirmed := 1
 				break 2
 			}
 		}
@@ -11328,29 +11859,48 @@ nm_spawnMoveTo(moves) {
     }
     return script
 }
-nm_SetHiveCameraDirection(rotations){
-	global HiveConfirmed
-	static hivedown := 0
-	if hivedown
-		sendinput "{" RotDown "}"
-	region := windowX "|" windowY+3*windowHeight//4 "|" windowWidth "|" windowHeight//4
-	sconf := windowWidth**2//3200
-	loop (maxindex := 8/rotations*2) { ; 2 full rotations
-		sleep 250+KeyDelay
-		pBMScreen := Gdip_BitmapFromScreen(region), s := 0
-		for i, k in bitmaps["hive"] {
-			s := Max(s, Gdip_ImageSearch(pBMScreen, k, , , , , , 4, , , sconf))
-			if (s >= sconf) {
-				Gdip_DisposeImage(pBMScreen)
-				HiveConfirmed := 1
-				sendinput "{" RotRight " 4}" (hivedown ? ("{" RotUp "}") : "")
-				Send "{" ZoomOut " 5}"
-				return 1
-			}
-		}
-		Gdip_DisposeImage(pBMScreen)
-		sendinput "{" RotRight " " rotations "}" ((maxindex/2 = A_Index) ? ("{" ((hivedown := !hivedown) ? RotDown : RotUp) "}") : "")
-	}
+nm_HiveCameraDirection(fromWhirligig := false) {
+    global HiveConfirmed, RotRight, ZoomOut
+    HiveConfirmed := 0
+
+    ; current direction, expected direction, then 16 rotations
+	; if whirligig, skip straight to thw 16.
+
+    loop fromWhirligig ? 16 : 18
+    {
+        n := A_Index + (fromWhirligig ? 2 : 0)
+
+        if n = 2
+        {
+            Send "{" RotRight " 4}"
+            Sleep 150
+        }
+        else if n > 2
+        {
+            Send "{" RotRight "}"
+            Sleep 125
+        }
+
+        if CheckHoneycomb() > 0
+        {
+            HiveConfirmed := 1
+            break
+        }
+    }
+
+    SendInput "{" RotRight " 4}"
+    loop 8
+		SendInput("{" ZoomOut "}"), Sleep(50)
+
+    return HiveConfirmed
+}
+CheckHoneycomb()
+{
+	pBM := Gdip_BitmapFromScreen((windowX) "|" (windowY + windowHeight - 30) "|" (windowWidth) "|30")
+	Avg := AverageColorFromImage(pBM)
+	Gdip_DisposeImage(pBM)
+	HSV := ARGBToHSV(Avg)
+	return isHoneycomb(HSV.h, HSV.s, HSV.v)
 }
 nm_setShiftLock(state, *){
 	global bitmaps, SC_LShift, ShiftLockEnabled
@@ -11404,39 +11954,39 @@ nm_AmuletPrompt(decision:=0, type:=0, *){
 
 	pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-250 "|" windowY "|500|" windowHeight)
 
-	if (Gdip_ImageSearch(pBMScreen, bitmaps["keep"], &pos, , , , , 2, , 2) = 1)
+	if nm_textPrompt(pBMScreen, "Keep", &posX, &posY)
 	{
 		switch decision, 0
 		{
 			case "keep",1:
 			if type = "Ant" || type = "King Beetle" || type = "Shell"
-				nm_setStatus("Keeping", type " Amulet")	
+				nm_setStatus("Keeping", type " Amulet")
 			Gdip_DisposeImage(pBMScreen)
 			loop 10
 			{
 				MouseMove windowX+350, windowY+offsetY+100
 				pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-250 "|" windowY "|500|" windowHeight)
-				if (Gdip_ImageSearch(pBMScreen, bitmaps["keep"], &pos, , , , , 2, , 2) = 1)
+				if nm_textPrompt(pBMScreen, "Keep", &posX, &posY)
 				{
-					MouseMove windowX+windowWidth//2-250+SubStr(pos, 1, InStr(pos, ",")-1)+10, windowY+SubStr(pos, InStr(pos, ",")+1)+10, 5
+					MouseMove windowX+windowWidth//2-250+posX+10, windowY+posY+10, 5
 					Sleep 200
 					Click
-				} 
+				}
 				Gdip_DisposeImage(pBMScreen)
 			}
 			nm_setShiftLock(Prev_ShiftLock)
 			return 1
 
 			case "replace",2:
-			MouseMove windowX+windowWidth//2-250+SubStr(pos, 1, InStr(pos, ",")-1)+190, windowY+SubStr(pos, InStr(pos, ",")+1)+10, 5
+			MouseMove windowX+windowWidth//2-250+posX+190, windowY+posY+10, 5
 			Click
 			Gdip_DisposeImage(pBMScreen)
 			Loop 25
 			{
 				pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-250 "|" windowY "|500|" windowHeight)
-				if (Gdip_ImageSearch(pBMScreen, bitmaps["yes"], &pos, , , , , 2, , 2) = 1)
+				if nm_textPrompt(pBMScreen, "Yes", &outX, &outY)
 				{
-					MouseMove windowX+windowWidth//2-250+SubStr(pos, 1, InStr(pos, ",")-1), windowY+SubStr(pos, InStr(pos, ",")+1), 5
+					MouseMove windowX+windowWidth//2-250+outX, windowY+outY, 5
 					Click
 					Gdip_DisposeImage(pBMScreen)
 					break
@@ -11468,7 +12018,7 @@ nm_AmuletPrompt(decision:=0, type:=0, *){
 }
 nm_FindItem(chosenItem, *) {
 	global shiftLockEnabled, bitmaps
-	static items := ["Cog", "Ticket", "SprinklerBuilder", "BeequipCase", "Gumdrops", "Coconut", "Stinger", "Snowflake", "MicroConverter", "Honeysuckle", "Whirligig", "FieldDice", "SmoothDice", "LoadedDice", "JellyBeans", "RedExtract", "BlueExtract", "Glitter", "Glue", "Oil", "Enzymes", "TropicalDrink", "PurplePotion", "SuperSmoothie", "MarshmallowBee", "Sprout", "MagicBean", "FestiveBean", "CloudVial", "NightBell", "BoxOFrogs", "AntPass", "BrokenDrive", "7ProngedCog", "RoboPass", "Translator", "SpiritPetal", "Present", "Treat", "StarTreat", "AtomicTreat", "SunflowerSeed", "Strawberry", "Pineapple", "Blueberry", "Bitterberry", "Neonberry", "MoonCharm", "GingerbreadBear", "AgedGingerbreadBear", "WhiteDrive", "RedDrive", "BlueDrive", "GlitchedDrive", "ComfortingVial", "InvigoratingVial", "MotivatingVial", "RefreshingVial", "SatisfyingVial", "PinkBalloon", "RedBalloon", "WhiteBalloon", "BlackBalloon", "SoftWax", "HardWax", "CausticWax", "SwirledWax", "Turpentine", "PaperPlanter", "TicketPlanter", "FestivePlanter", "PlasticPlanter", "CandyPlanter", "RedClayPlanter", "BlueClayPlanter", "TackyPlanter", "PesticidePlanter", "HeatTreatedPlanter", "HydroponicPlanter", "PetalPlanter", "ThePlanterOfPlenty", "BasicEgg", "SilverEgg", "GoldEgg", "DiamondEgg", "MythicEgg", "StarEgg", "GiftedSilverEgg", "GiftedGoldEgg", "GiftedDiamondEgg", "GiftedMythicEgg", "RoyalJelly", "StarJelly", "BumbleBeeEgg", "BumbleBeeJelly", "RageBeeJelly", "ShockedBeeJelly"]
+	#Include "%A_ScriptDir%\..\lib\data\ItemArray.ahk"
 	GetRobloxClientPos()
 	DetectHiddenWindows 1
 	if windowWidth == 0 {
@@ -11489,28 +12039,44 @@ nm_FindItem(chosenItem, *) {
 		return 0
 	}
 	MouseMove windowX+46, windowY+yOffset+219
+	itemCoords := false
 	Loop 60 {
 		pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY+150 "|306|" windowHeight-300)
-		if (Gdip_ImageSearch(pBMScreen, bitmaps[items[chosenitem]], &itemCoords,,,,,5)) {
-			Gdip_DisposeImage(pBMScreen)
-			break
-		}
-		for k,v in items {
-			if (Gdip_ImageSearch(pBMScreen, bitmaps[v], , , , , , 5)) {
-				Send "{Wheel" (k > chosenItem ? "Up" : "Down") " 1}"
-				break
+		try result := OCREngine.ReadFromGpBitmap(pBMScreen)
+		catch {
+			continue
+		} else {
+			for line in result.Lines {
+				for query in InventoryQueries[items[chosenitem]] {
+					if InStr(line.Text, query) > 0 {
+						posY := line.Y
+						itemCoords := true
+						break 3
+					}
+				}
 			}
-			if A_Index = items.length
-				Send "{WheelUp 1}"
+			for i, item in items {
+				for line in result.Lines {
+					for query in InventoryQueries[item] {
+						if InStr(line.Text, query) > 0 {
+							Send "{Wheel" (i > chosenItem ? "Up" : "Down") " 1}"
+							break 3
+						}
+					}
+				}
+				if A_Index = items.Length
+					Send "{WheelUp 1}"
+			}
+		} finally {
+			Gdip_DisposeImage(pBMScreen)
 		}
-		Gdip_DisposeImage(pBMScreen)
 		sleep 300
 	}
 	DetectHiddenWindows 1
 	if !itemCoords
 		WinExist("Status.ahk ahk_class AutoHotkey") ? SendMessage(0x5559, 0, 1, , , , , , 2000) : ""
 	else
-		WinExist("Status.ahk ahk_class AutoHotkey") ? SendMessage(0x5559, StrSplit(itemCoords,",")[2]+windowY+140, , , , , , , 2000) : ""
+		WinExist("Status.ahk ahk_class AutoHotkey") ? SendMessage(0x5559, Round(posY)+windowY+140, , , , , , , 2000) : ""
 	sleep 1000
 	DetectHiddenWindows 0
 	nm_OpenMenu()
@@ -11620,7 +12186,7 @@ nm_findHiveSlot(){
 	GetRobloxClientPos(hwnd)
 	MouseMove windowX+350, windowY+offsetY+100
 
-	
+
 	if nm_ConfirmAtHive()
 		HiveConfirmed := 1
 	else
@@ -11662,7 +12228,6 @@ nm_findHiveSlot(){
 				KeyWait "F14", "T5 L"
 				nm_endWalk()
 			}
-			Gdip_DisposeImage(pBMScreen)
 		}
 	}
 
@@ -11747,7 +12312,7 @@ nm_Clock(){
 	}
 }
 nm_Blender(){
-	global BlenderCheck, BlenderRot, LastBlenderRot, BlenderEnd, TimerInterval
+	global OCREngine, BlenderCheck, BlenderRot, LastBlenderRot, BlenderEnd, TimerInterval
 	, BlenderIndex1, BlenderIndex2, BlenderIndex3
 	, BlenderItem1, BlenderItem2, BlenderItem3
 	, BlenderTime1, BlenderTime2, BlenderTime3
@@ -11784,7 +12349,7 @@ nm_Blender(){
 					Click
 				}
 
-				if (!BlenderEnd && Gdip_ImageSearch(BlenderSS, bitmaps["EndCraftR"], , , , , , 3, , 6) > 0)
+				if (!BlenderEnd && Gdip_ImageSearch(BlenderSS, bitmaps["EndCraftR"], , , 300, 275, , 3, , 6) > 0)
 				{
 					nm_setStatus("Confirmed", "Blender is already in use")
 					MouseMove windowX+windowwidth//2 - 250, windowY+Floor(0.48*windowHeight) - 200
@@ -11792,7 +12357,7 @@ nm_Blender(){
 					Sleep 150
 					Click
 					break
-				} else if (BlenderEnd && Gdip_ImageSearch(BlenderSS, bitmaps["EndCraftR"], , , , , , 3, , 6) > 0) {
+				} else if (BlenderEnd && Gdip_ImageSearch(BlenderSS, bitmaps["EndCraftR"], , , 300, 275, , 3, , 6) > 0) {
 					IniWrite 0, "settings\nm_config.ini", "Blender", "BlenderEnd"
 					BlenderEnd := 0
 					MouseMove windowX+windowWidth//2 - 120, windowY+Floor(0.48*windowHeight) + 120 ; close red craft button
@@ -11800,7 +12365,7 @@ nm_Blender(){
 					Click
 				}
 
-				if (Gdip_ImageSearch(BlenderSS, bitmaps["EndCraftG"], , , , , , 4, , 6) > 0) {
+				if (Gdip_ImageSearch(BlenderSS, bitmaps["EndCraftG"], , , 300, 275, , 4, , 6) > 0) {
 					MouseMove windowX+WindowWidth//2 - 120, windowY+Floor(0.48*windowHeight) + 120 ; close green craft button
 					Sleep 150
 					Click
@@ -11809,14 +12374,14 @@ nm_Blender(){
 				Sleep 800
 				loop
 				{
-					BlenderSS := Gdip_BitmapFromScreen(SearchX "|" SearchY "|170|245")
+					BlenderSS := Gdip_BitmapFromScreen(SearchX+100 "|" SearchY+70 "|350|56")
 
-					Blender := %("BlenderItem" BlenderRot)%
-					BlenderIMG := Blender "B"
+					Blender := %("BlenderItem" BlenderRot)%, BlenderText := ""
+					try BlenderText := OCREngine.ReadFromGpBitmap(BlenderSS).Text
+					gdip_disposeimage(BlenderSS)
 
-					if (Gdip_ImageSearch(BlenderSS, bitmaps[BlenderIMG], , , , , , 2, , 4) > 0)
+					if InStr(RegExReplace(BlenderText, "[^A-Za-z]"), RTrim(Blender, "s"))
 					{
-						gdip_disposeimage(BlenderSS)  ; Dispose of the bitmap
 						Sleep 200
 						BlenderSS := Gdip_BitmapFromScreen(SearchX "|" SearchY "|553|400")
 						if (Gdip_ImageSearch(BlenderSS, bitmaps["NoItems"], , , , , , 2) > 0) {
@@ -11875,13 +12440,13 @@ nm_Blender(){
 						TimerInterval := BlenderAmount%BlenderRot% * 300 ;set up time
 						IniWrite BlenderRot, "settings\nm_config.ini", "Blender", "LastBlenderRot" ; define this for GUI and to reset counter as used above
 
-						BlenderRot := Mod(BlenderRot, 3) + 1
-						nm_BlenderRotation()
 						if (BlenderIndex%BlenderRot% != "Infinite") {
 							BlenderIndex%BlenderRot%-- ;subtract from blenderindex for looping only if its a number
 							MainGui["BlenderData" BlenderRot].Text := "(" BlenderAmount%BlenderRot% ") [" ((BlenderIndex%BlenderRot% = "Infinite") ? "∞" : BlenderIndex%BlenderRot%) "]"
 							IniWrite BlenderIndex%BlenderRot%, "settings\nm_config.ini", "Blender", "BlenderIndex" BlenderRot
 						}
+						BlenderRot := Mod(BlenderRot, 3) + 1
+						nm_BlenderRotation()
 						Sleep 100
 						MouseMove windowX+windowWidth//2 + 70, windowY+Floor(0.48*windowHeight) + 130 ;Click Confirm
 						Sleep 150
@@ -11898,11 +12463,11 @@ nm_Blender(){
 						Click
 						Sleep 100
 						if (A_Index = 60) {
+							MouseMove windowX+windowWidth//2 - 250, windowY+Floor(0.48*windowHeight) - 200 ;Close GUI
+							Sleep 150
+							Click
 							if (z = 2) {
 								nm_setStatus("Failed", "Blender")
-								MouseMove windowX+windowWidth//2 - 250, windowY+Floor(0.48*windowHeight) - 200 ;Close GUI
-								Sleep 150
-								Click
 
 								BlenderTime%BlenderRot% := BlenderAmount%BlenderRot% * 300 ;calculate first time variable
 								BlenderTimeTemp := BlenderTime%BlenderRot% ;set up a temporary varible to hold time
@@ -11955,11 +12520,34 @@ nm_BlenderRotation() {
 		}
 	}
 }
+nm_PassPrompt(passType, offsetY) {
+	global OCREngine
+	w := Min(windowWidth, Max(400, windowWidth // 3))
+	h := Min(windowHeight - offsetY, Max(125, windowHeight // 6))
+	if !OCREngine || w <= 0 || h <= 0
+		return ""
+
+	pBMScreen := Gdip_BitmapFromScreen(windowX + (windowWidth - w) // 2 "|" windowY + offsetY "|" w "|" h)
+	try text := OCREngine.ReadFromGpBitmap(pBMScreen).Text
+	catch
+		return ""
+	finally Gdip_DisposeImage(pBMScreen)
+
+	if RegExMatch(text, "i)\bYou\s*Already\s*Have\s*[1Il][0O]\s*or\s*More\s*" passType "\s*Passes\b")
+		return "full"
+	if RegExMatch(text, "i)\bFree\s*" passType "\s*Pass\s*Dispenser\s*\(?\s*[\dIlO]{1,2}(?:\s*:\s*[\dIlO]{2}){1,2}\b")
+		return "cooldown"
+
+	return ""
+}
 nm_Ant() { ;collect Ant Pass then do Challenge
 	global AntPassCheck, AntPassBuyCheck, AntPassAction, QuestAnt, LastAntPass
-	static AntPassNum:=2
+	static AntPassNum := 2
+	started := false
 
-	if(((AntPassCheck && ((AntPassNum<10) || (AntPassAction="challenge"))) && (nowUnix()-LastAntPass>7200)) || (QuestAnt && ((AntPassNum>0) || (AntPassBuyCheck = 1)))){ ;2 hours OR ant quest
+	passReady := nowUnix()-LastAntPass > 7200
+	regular := AntPassCheck && (AntPassNum < 10 || AntPassAction = "challenge") && passReady
+	if regular || (QuestAnt && (AntPassNum > 0 || AntPassBuyCheck || passReady)) {
 		Loop 2 {
 			hwnd := GetRobloxHWND()
 			offsetY := GetYOffset(hwnd)
@@ -11982,19 +12570,16 @@ nm_Ant() { ;collect Ant Pass then do Challenge
 				break
 			}
 			else {
-				pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-200 "|" windowY+offsetY "|400|125")
-				if (Gdip_ImageSearch(pBMScreen, bitmaps["passfull"], , , , , , 2, , 2) = 1) {
+				prompt := nm_PassPrompt("Ant", offsetY)
+				if (prompt = "full") {
 					(AntPassNum < 10) && nm_setStatus("Confirmed", "10/10 Ant Passes")
 					AntPassNum:=10
-					Gdip_DisposeImage(pBMScreen)
 					break
 				}
-				if (Gdip_ImageSearch(pBMScreen, bitmaps["passcooldown"], , , , , , 2, , 2) = 1) {
+				if (prompt = "cooldown") {
 					updateConfig()
-					Gdip_DisposeImage(pBMScreen)
 					break
 				}
-				Gdip_DisposeImage(pBMScreen)
 			}
 		}
 
@@ -12017,6 +12602,7 @@ nm_Ant() { ;collect Ant Pass then do Challenge
 					Sleep 100
 					sendinput "{" SC_E " up}"
 					--AntPassNum
+					started := true
 					nm_setStatus("Attacking", "Ant Challenge")
 					Sleep 500
 					send "{" SC_1 "}"
@@ -12033,7 +12619,7 @@ nm_Ant() { ;collect Ant Pass then do Challenge
 					click "down"
 					loop 300 {
 						if (Mod(A_Index, 10) = 1)
-							PostSubmacroMessage("background", 0x5554, 1, nowUnix())
+							PostSubmacroMessage("Background", 0x5554, 1, nowUnix())
 						if nm_AmuletPrompt(1, "Ant") {
 							MouseMove windowX+350, windowY+offsetY+100
 							break 2
@@ -12093,6 +12679,8 @@ nm_Ant() { ;collect Ant Pass then do Challenge
 		}
 	}
 
+	return started
+
 	updateConfig() {
 		LastAntPass:=nowUnix()
 		IniWrite LastAntPass, "settings\nm_config.ini", "Collect", "LastAntPass"
@@ -12125,19 +12713,16 @@ nm_RoboPass(){
 				break
 			}
 			else {
-				pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-200 "|" windowY+offsetY "|400|125")
-				if (Gdip_ImageSearch(pBMScreen, bitmaps["passfull"], , , , , , 2, , 2) = 1) {
+				prompt := nm_PassPrompt("Robo", offsetY)
+				if (prompt = "full") {
 					(RoboPassNum < 10) && nm_setStatus("Confirmed", "10/10 Robo Passes")
 					RoboPassNum:=10
-					Gdip_DisposeImage(pBMScreen)
 					break
 				}
-				if (Gdip_ImageSearch(pBMScreen, bitmaps["passcooldown"], , , , , , 2, , 2) = 1) {
+				if (prompt = "cooldown") {
 					updateConfig()
-					Gdip_DisposeImage(pBMScreen)
 					break
 				}
-				Gdip_DisposeImage(pBMScreen)
 			}
 		}
 	}
@@ -12885,10 +13470,25 @@ nm_SolveMemoryMatch(MemoryMatchGame:="") {
 	ClickNum:=0
 	Chances:=8
 	LastChance:=0
+	seenBoard := !MemoryMatchGame
 
 	Loop 10 { ; Numer of available Chances.
+		loop 2 {
+			pBMScreen := Gdip_BitmapFromScreen(middleX-250 "|" middleY-210 "|500|50")
+			visible := Gdip_ImageSearch(pBMScreen, bitmaps[Xoffset ? "MMTitleWide" : "MMTitle"], , , , , , 8) = 1
+			Gdip_DisposeImage(pBMScreen)
+			if visible {
+				seenBoard := true
+				break
+			}
+			if !seenBoard && (!ClickNum || MMItemOAC)
+				break
+			if A_Index = 2
+				break 2
+			Sleep 200
+		}
 		if(Chances=2) {
-			Loop 1000 {
+			Loop 20 {
 				pBMScreen := Gdip_BitmapFromScreen(middleX-275-Xoffset "|" middleY-146 "|100|100") ; Detect Number of Chances
 				if(Gdip_ImageSearch(pBMScreen, bitmaps["Chances1"], , , , , , 10, , 2) = 1)  {
 					LastChance := 1
@@ -13039,7 +13639,6 @@ nm_SolveMemoryMatch(MemoryMatchGame:="") {
 				if((Gdip_ImageSearch(StoreitemOAC[Click1Tile], StoreitemOAC[Tile], , , , , , 10, , 2) = 1) && PairFoundOAC!=1 && MatchFoundOAC!=1) {
 					Gdip_DisposeImage(StoreitemOAC[Click1Tile]), StoreitemOAC[Click1Tile]:=0 ;"claimed"
 					Gdip_DisposeImage(StoreitemOAC[Tile]), StoreitemOAC[Tile]:=0 ;"claimed"
-					Continue
 				}
 				if(PairFoundOAC || MatchFoundOAC) {
 					Tile:=LastTile
@@ -13066,7 +13665,7 @@ nm_SolveMemoryMatch(MemoryMatchGame:="") {
 	; wait for window to close
 	Loop 50 {
 		pBMScreen := Gdip_BitmapFromScreen(middleX-250 "|" middleY-210 "|500|50")
-		if (Gdip_ImageSearch(pBMScreen, bitmaps["MMTitle"], , , , , , 8) = 0) {
+		if (Gdip_ImageSearch(pBMScreen, bitmaps[Xoffset ? "MMTitleWide" : "MMTitle"], , , , , , 8) = 0) {
 			Gdip_DisposeImage(pBMScreen)
 			break
 		}
@@ -13228,8 +13827,8 @@ nm_StickerPrinter(){
 				loop 16 {
 					sleep 250
 					pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-250 "|" windowY+windowHeight//2-52 "|500|150")
-					if (Gdip_ImageSearch(pBMScreen, bitmaps["yes"], &pos, , , , , 2, , 2) = 1) {
-						MouseMove windowX+windowWidth//2-250+SubStr(pos, 1, InStr(pos, ",")-1)-50, windowY+windowHeight//2-52+SubStr(pos, InStr(pos, ",")+1)
+					if nm_textPrompt(pBMScreen, "Yes", &outX, &outY) {
+						MouseMove windowX+windowWidth//2-250+outX, windowY+windowHeight//2-52+outY
 						sleep 150
 						Click
 						sleep 100
@@ -13271,11 +13870,12 @@ nm_Boost(){
 }
 nm_StickerStack(){
 	global StickerStackCheck, LastStickerStack, StickerStackItem, StickerStackMode, StickerStackTimer, StickerStackHive, StickerStackCub, StickerStackVoucher, SC_E, bitmaps
+	static bitmapWidth := 275, bitmapHeight := 45, HighQuality := 2
 
 	if (StickerStackCheck && (nowUnix()-LastStickerStack)>StickerStackTimer) {
-		loop 2 {
+		loop 6 { ; 4-8 Attempts necessary due to inherent volatility of sticker stack timer on laggy servers
 			nm_Reset()
-			nm_setStatus("Traveling", "Sticker Stack" ((A_Index > 1) ? " (Attempt 2)" : ""))
+			nm_setStatus("Traveling", "Sticker Stack (Attempt " . A_Index . ")")
 
 			nm_gotoCollect("stickerstack")
 			GetRobloxClientPos()
@@ -13288,31 +13888,30 @@ nm_StickerStack(){
 				sleep 500 ;//todo: wait for GUI with timeout instead of fixed time
 
 				; detect stack boost time
-				pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-275 "|" windowY+4*windowHeight//10 "|550|220")
-				Loop 1 {
-					if (Gdip_ImageSearch(pBMScreen, bitmaps["stickerstackdigits"][")"], &pos, 275, , , 45, 20) = 1) {
-						x := SubStr(pos, 1, InStr(pos, ",")-1)
-						(digits := Map()).Default := ""
-						Loop 10 {
-							n := 10-A_Index
-							Gdip_ImageSearch(pBMScreen, bitmaps["stickerstackdigits"][n], &pos, x, , , 45, 20, , , 4, , "`n")
-							Loop Parse pos, "`n"
-								if (A_Index & 1)
-									digits[Integer(A_LoopField)] := n
-						}
-
-						num := ""
-						for x,y in digits
-							num .= y
-
-						if ((StrLen(num) = 4) && (SubStr(num, 4) = "0")) { ; check valid time before updating
-							nm_setStatus("Detected", "Stack Boost Time: " hmsFromSeconds(time := 60 * SubStr(num, 1, 2) + SubStr(num, 3)))
-							if (StickerStackMode = 0)
-								StickerStackTimer := time
-							break
-						}
-					}
+				bitmapX := windowX + (windowWidth // 2) - bitmapWidth
+				bitmapY := windowY + ((4 * windowHeight) // 10)
+				pBMScreen := Gdip_BitmapFromScreen(bitmapX "|" bitmapY "|" (bitmapWidth * 2) "|220")
+				pBMTimer := Gdip_CloneBitmapArea(pBMScreen, bitmapWidth, 0, bitmapWidth, bitmapHeight)
+				pBMNew := Gdip_ResizeBitmap(pBMTimer, bitmapWidth * 3, bitmapHeight * 3, HighQuality)
+				try result := OCREngine.ReadFromGpBitmap(pBMNew,, true)
+				catch {
 					nm_setStatus("Error", "Unable to detect Stack Boost time!")
+				} else {
+					result := RegExReplace(StrReplace(result, " "), "[oOøØ]", "0") ; ocr reads the slashed zeros as "ø"
+					if RegExMatch(result, "\((?:\d+:)?[0-5]?\d:[0-5]\d\)", &match) {
+						hms := StrSplit(StrReplace(StrReplace(SubStr(result, match.Pos, match.Len), "("), ")"), ":")
+						time := 0
+						for numbers in hms
+							time += numbers * (60 ** (hms.Length - A_Index))
+						nm_setStatus("Detected", "Stack Boost Time: " hmsFromSeconds(time))
+						if StickerStackMode = 0 && time >= 900 && time <= 86400
+							StickerStackTimer := time
+					} else {
+						nm_setStatus("Error", "Unable to detect Stack Boost time!")
+					}
+				} finally {
+					Gdip_DisposeImage(pBMTimer)
+					Gdip_DisposeImage(pBMNew)
 				}
 
 				; check if sticker is available to donate
@@ -13329,6 +13928,7 @@ nm_StickerStack(){
 					nm_setStatus("Stacking", stack := "Tickets")
 					MouseMove windowX+windowWidth//2+105, windowY+4*windowHeight//10-78 ; select tickets
 				} else { ; StickerStackItem = "Sticker", and nosticker was found or error
+					Gdip_DisposeImage(pBMScreen)
 					nm_setStatus("Error", "No Stickers left to stack!`nSticker Stack has been disabled.")
 					StickerStackCheck := 0
 					Sleep 500
@@ -13345,11 +13945,22 @@ nm_StickerStack(){
 				loop 16 {
 					sleep 250
 					pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-250 "|" windowY+windowHeight//2-52 "|500|150")
-					if (Gdip_ImageSearch(pBMScreen, bitmaps["yes"], &pos, , , , , 2, , 2) = 1) {
-						MouseMove windowX+windowWidth//2-250+SubStr(pos, 1, InStr(pos, ",")-1)-50, windowY+windowHeight//2-52+SubStr(pos, InStr(pos, ",")+1)
+					if nm_textPrompt(pBMScreen, "Yes", &outX, &outY) {
+						MouseMove windowX+windowWidth//2-250+outX, windowY+windowHeight//2-52+outY
 						sleep 150
 						Click
 						sleep 100
+						pBMNewScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-250 "|" windowY+windowHeight//2-52 "|500|150")
+						foundYes := nm_textPrompt(pBMNewScreen, "Yes") = true
+						Gdip_DisposeImage(pBMNewScreen)
+						if foundYes {
+							; hardcoded coordinates in case it somehow misses the "Yes" button
+							MouseMove(windowX + windowWidth // 2 - 50, windowY + windowHeight // 2 + 45)
+							sleep 150
+							Click
+							sleep 100
+						}
+
 						; voucher separate for aesthetic
 						if ((++i >= 4) && !InStr(stack, "Skin") && !(stack="Voucher")) { ; Yes/No prompt appeared too many times, assume this is not a regular sticker
 							Gdip_DisposeImage(pBMScreen)
@@ -13530,7 +14141,7 @@ nm_ShrineRotation() {
 		}
 	}
 }
-nm_toAnyBooster(){	
+nm_toAnyBooster(){
 	global LastBooster
 
 	; prioritise coconut every 4 hours if enabled
@@ -13539,19 +14150,19 @@ nm_toAnyBooster(){
 
 	; other
 	eligible := [], available := 0
-	while(A_Index < 4 && (FieldBooster%A_Index%!="none" || QuestBlueBoost || QuestRedBoost))
+	while(A_Index < 4 && FieldBooster%A_Index%!="none")
 	{
 		i := A_Index
 		for name in ["Red", "Blue", "Mountain"]
 		{
-			if (FieldBooster%i% = name) || ((name = "Red" || name = "Blue") && Quest%name%Boost)
+			if (FieldBooster%i% = name)
 			{
 				loop 2
 					if eligible.Length >= A_Index && eligible[A_Index][1] = name
 						continue 2
 
-				if BoosterCooldown(name) && LastBoosterCheck() 
-					eligible.Push([name, "available"]), available++ 
+				if BoosterCooldown(name) && LastBoosterCheck()
+					eligible.Push([name, "available"]), available++
 				else
 					eligible.Push([name, "unavailable"])
 			}
@@ -13560,37 +14171,37 @@ nm_toAnyBooster(){
 	; ensure rotation through all available boosters, even if earlier one comes off cool-down
 	if available > 0
 	{
-		loop 1 
+		loop 1
 		{
-			if IsSet(LastBooster) 
+			if IsSet(LastBooster)
 			{
 				loop eligible.Length
 				{
 					i := A_Index
-					if eligible[i][1] = LastBooster 
+					if eligible[i][1] = LastBooster
 					{
 						loop eligible.Length
 						{
 							i := (i < eligible.Length) ? i+1 : 1
 							if eligible[i][2] = "available"
 							{
-								next := eligible[i][1] 
+								next := eligible[i][1]
 								break 3
 							}
 						}
-						break 
+						break
 					}
 				}
 			}
 			; otherwise default to first available, for session start and as failsafe
-			loop eligible.Length 
-				if eligible[A_Index][2] = "available" 
+			loop eligible.Length
+				if eligible[A_Index][2] = "available"
 				{
 					next := eligible[A_Index][1]
 					break 2
 				}
 		}
-		LastBooster := next	
+		LastBooster := next
 		nm_updateAction("Booster"), nm_toBooster(next)
 	}
 	LastBoosterCheck() => ((nowUnix()-max(LastBlueBoost, LastRedBoost, LastMountainBoost, (BoostChaserCheck && CoconutBoosterCheck && CoconutDisCheck) ? LastCoconutDis : 1))>(FieldBoosterMins*60))
@@ -13599,7 +14210,7 @@ nm_toAnyBooster(){
 nm_toBooster(location){
 	global LastBlueBoost, LastRedBoost, LastMountainBoost, LastCoconutDis, RecentFBoost
 	static blueBoosterFields:=["Pine Tree", "Bamboo", "Blue Flower", "Stump"], redBoosterFields:=["Rose", "Strawberry", "Mushroom", "Pepper"], mountainBoosterfields:=["Cactus", "Pumpkin", "Pineapple", "Spider", "Clover", "Dandelion", "Sunflower"], coconutBoosterfields:=["Coconut"]
-	
+
 	Loop 2 {
 		nm_Reset(0)
 		nm_setStatus("Traveling", ((location="Mountain") ? "Mountain Top Booster" : StrTitle(location) " Field Booster") . ((A_Index=2) ? " (Attempt 2)" : ""))
@@ -13613,7 +14224,7 @@ nm_toBooster(location){
 				LastCoconutDis:=nowUnix(), IniWrite(LastCoconutDis, "settings\nm_config.ini", "Collect", "LastCoconutDis")
 			else
 				Last%location%Boost:=nowUnix(), IniWrite(Last%location%Boost, "settings\nm_config.ini", "Collect", "Last" location "Boost")
-			
+
 			nm_createWalk((location = "mountain") ? nm_Walk(8, LeftKey) : (location = "red") ? nm_Walk(8, BackKey) : nm_Walk(8, RightKey))
 			KeyWait "F14", "D T5 L"
 			KeyWait "F14", "T10 L"
@@ -13629,11 +14240,11 @@ nm_toBooster(location){
 					}
 
 				}
-				
+
 				sleep 200
-				If A_Index = 10 
+				If A_Index = 10
 					nm_setStatus("Failed", "Could not find field boost!")
-			} 
+			}
 			break
 		}
 		else if (A_Index = 2)
@@ -13702,22 +14313,28 @@ nm_fieldBoostCheck(fieldName, variant:=0){
 	GetRobloxClientPos(hwnd:=GetRobloxHWND())
 	pBMScreen:=Gdip_BitmapFromScreen(windowX "|" windowY + GetYOffset(hwnd) + 36 "|" windowWidth "|" 38)
 	loop Floor(windowWidth/38) ; flooring because you won't have half of an icon
-	{ 
+	{
 		ico:=(A_Index-1)*38
-		if (Gdip_ImageSearch(pBMScreen, bitmaps["boost"][StrReplace(fieldName, " ") variant],,ico,,ico+38,,(variant=1 || variant=0) ? 35 : 50)) ; testing tighter variation
+		if (Gdip_ImageSearch(pBMScreen, bitmaps["boost"][StrReplace(fieldName, " ") variant],,ico,,ico+38,,(variant=1 || variant=0) ? 35 : 50) = 1) ; testing tighter variation
 		{ ; check with original 30 not 35
-			p:=PixelGetColor(ico+windowX, windowY+GetYOffset(hwnd)+73)
+			p := Gdip_GetPixel(pBMScreen, ico, 37)
 			if ((p & 0xFF0000 >= 0xa60000) && (p & 0xFF0000 <= 0xcf0000)) ; a6b2b8-blackBG|cfdbe1-whiteBG
 			&& ((p & 0x00FF00 >= 0x00b200) && (p & 0x00FF00 <= 0x00db00))
 			&& ((p & 0x0000FF >= 0x0000b8) && (p & 0x0000FF <= 0x0000e1))
 				continue ; winds: keep searching, winds and booster may both have boosted the field
 			else if ((p & 0xFF0000 >= 0xb80000) && (p & 0xFF0000 <= 0xe10000)) ; b8a43a-blackBG|e1cd63-whiteBG
 				&& ((p & 0x00FF00 >= 0x00a400) && (p & 0x00FF00 <= 0x00cd00))
-				&& ((p & 0x0000FF >= 0x00003a) && (p & 0x0000FF <= 0x000063)) 
+				&& ((p & 0x0000FF >= 0x00003a) && (p & 0x0000FF <= 0x000063))
 				{
+					stacks := 1
+					if !variant {
+						if !DigitDetection.dll
+							DigitDetection.init(A_ScriptDir "\..\lib\digit_detection32.dll")
+						stacks := DigitDetection.ReadMultiplier(pBMScreen, ico, 12, 38, 26)
+					}
 					Gdip_DisposeImage(pBMScreen)
-					return 1 ; booster
-				}	
+					return stacks && stacks <= 5 ? stacks : 1
+				}
 		}
 	}
 	Gdip_DisposeImage(pBMScreen)
@@ -13745,16 +14362,14 @@ nm_fieldBoostBooster(){
 	}
 	Sleep 5000
 	;check if gathering field was boosted
-	if(nm_fieldBoostCheck(CurrentField)) {
+	if (stacks := nm_fieldBoostCheck(CurrentField)) {
 		nm_setStatus(0, "Field was Boosted: Booster")
 		FieldLastBoosted:=nowUnix()
 		FieldLastBoostedBy:=boosterName
 		IniWrite FieldLastBoosted, "settings\nm_config.ini", "Boost", "FieldLastBoosted"
 		IniWrite FieldLastBoostedBy, "settings\nm_config.ini", "Boost", "FieldLastBoostedBy"
-		FieldBoostStacks:=FieldBoostStacks+FieldBooster[StrLower(CurrentField)].stacks
+		FieldBoostStacks := stacks
 		IniWrite FieldBoostStacks, "settings\nm_config.ini", "Boost", "FieldBoostStacks"
-		if(FieldBoostStacks>4)
-			return
 	}
 	;determine next boost item
 	;is it dice?
@@ -13776,8 +14391,17 @@ nm_fieldBoostBooster(){
 nm_fieldBoostDice(){
 	global AFBrollingDice, AFBdiceUsed, AFBDiceLimit, AFBDiceLimitEnable, CurrentField, FieldBooster, boostTimer
 		, FieldLastBoosted, FieldLastBoostedBy, FieldNextBoostedBy, FieldBoostStacks, AutoFieldBoostRefresh
-		, AFBFieldEnable, AFBDiceEnable, AFBGlitterEnable, AFBDiceHotbar, MainGui, AFBGui
-	if(not nm_fieldBoostCheck(CurrentField)) {
+		, AFBFieldEnable, AFBDiceEnable, AFBGlitterEnable, AFBDiceHotbar, MainGui, AFBGui, AutoFieldBoostActive
+	if (hwnd := GetRobloxHWND()) {
+		offsetY := GetYOffset(hwnd)
+		GetRobloxClientPos(hwnd)
+		pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-200 "|" windowY+offsetY+36 "|400|120")
+		ePrompt := (Gdip_ImageSearch(pBMScreen, bitmaps["e_button"], , , , , , 2, , 6) = 1)
+		Gdip_DisposeImage(pBMScreen)
+		if ePrompt
+			return
+	}
+	if !(stacks := nm_fieldBoostCheck(CurrentField)) {
 		send "{sc00" AFBDiceHotbar+1 "}"
 		AFBdiceUsed:=AFBdiceUsed+1
 		IniWrite AFBdiceUsed, "settings\nm_config.ini", "Boost", "AFBdiceUsed"
@@ -13794,12 +14418,10 @@ nm_fieldBoostDice(){
 	} else {
 		AFBrollingDice:=0
 		nm_setStatus(0, "Field was Boosted: Dice")
-		if(FieldLastBoostedBy!="dice" || FieldBoostStacks=0) {
-			FieldBoostStacks:=FieldBoostStacks+1
-			FieldLastBoostedBy:="dice"
-			IniWrite FieldLastBoostedBy, "settings\nm_config.ini", "Boost", "FieldLastBoostedBy"
-			IniWrite FieldBoostStacks, "settings\nm_config.ini", "Boost", "FieldBoostStacks"
-		}
+		FieldBoostStacks := stacks
+		FieldLastBoostedBy := "dice"
+		IniWrite FieldLastBoostedBy, "settings\nm_config.ini", "Boost", "FieldLastBoostedBy"
+		IniWrite FieldBoostStacks, "settings\nm_config.ini", "Boost", "FieldBoostStacks"
 		FieldLastBoosted:=nowUnix()
 		IniWrite FieldLastBoosted, "settings\nm_config.ini", "Boost", "FieldLastBoosted"
 		;determine next boost item
@@ -13835,13 +14457,13 @@ nm_fieldBoostDice(){
 }
 nm_fieldBoostGlitter(){
 	global AFBuseGlitter, AFBglitterUsed, CurrentField, FieldBooster, boostTimer, FieldLastBoosted, FieldLastBoostedBy, FieldNextBoostedBy, FieldBoostStacks
-		, AutoFieldBoostRefresh, AFBFieldEnable, AFBDiceEnable, AFBGlitterEnable, AFBdiceHotbar, AFBGlitterHotbar, AFBGlitterLimit, AFBGlitterLimitEnable
+		, AutoFieldBoostRefresh, AFBFieldEnable, AFBDiceEnable, AFBGlitterEnable, AFBdiceHotbar, AFBGlitterHotbar, AFBGlitterLimit, AFBGlitterLimitEnable, AutoFieldBoostActive
 	if(not AFBuseGlitter)
 		return
 	send "{sc00" AFBGlitterHotbar+1 "}"
 	Sleep 2000
 	;check if gathering field was boosted
-	if(nm_fieldBoostCheck(CurrentField)) {
+	if (stacks := nm_fieldBoostCheck(CurrentField)) {
 		nm_setStatus(0, "Field was Boosted: Glitter")
 		AFBglitterUsed:=AFBglitterUsed+1
 		IniWrite AFBglitterUsed, "settings\nm_config.ini", "Boost", "AFBglitterUsed"
@@ -13859,7 +14481,7 @@ nm_fieldBoostGlitter(){
 		FieldLastBoostedBy:="glitter"
 		IniWrite FieldLastBoosted, "settings\nm_config.ini", "Boost", "FieldLastBoosted"
 		IniWrite FieldLastBoostedBy, "settings\nm_config.ini", "Boost", "FieldLastBoostedBy"
-		FieldBoostStacks:=FieldBoostStacks+1
+		FieldBoostStacks := stacks
 		IniWrite FieldBoostStacks, "settings\nm_config.ini", "Boost", "FieldBoostStacks"
 		;determine next boost item
 		;is it booster?
@@ -15180,15 +15802,15 @@ nm_Bugrun(){
 				nm_gotoRamp()
 				if (MoveMethod = "walk") {
 					nm_gotoramp()
-	
-					movement := 
+
+					movement :=
 					(
 					nm_Walk(67.5, BackKey, LeftKey) "
 					send '{" RotRight " 4}'
 					" nm_Walk(23.5, FwdKey) "
 					" nm_Walk(31.5, FwdKey, RightKey) "
 					" nm_Walk(10, RightKey) "
-					send '{" RotRight " 2}' 
+					send '{" RotRight " 2}'
 					" nm_Walk(28, FwdKey) "
 					" nm_Walk(13, LeftKey) "
 					" nm_Walk(25, RightKey) "
@@ -15205,14 +15827,14 @@ nm_Bugrun(){
 					" nm_Walk(5, Backkey) "
 					" nm_Walk(15, RightKey) "
 					" nm_Walk(10, BackKey) "
-					Sleep(3000) 
+					Sleep(3000)
 					send '{" RotRight " 4}{" RotUp " 3}' "
 					)
 				} else {
 					nm_gotoramp()
 					nm_gotocannon()
-	
-					movement := 
+
+					movement :=
 					(
 					" send '{" SC_E " down}'
 					sleep 100
@@ -15228,7 +15850,7 @@ nm_Bugrun(){
 					" nm_Walk(5, Backkey) "
 					" nm_Walk(15, RightKey) "
 					" nm_Walk(10, BackKey) "
-					Sleep(3000) 
+					Sleep(3000)
 					send '{" RotRight " 4}{" RotUp " 3}' "
 					)
 				}
@@ -15465,7 +16087,7 @@ nm_Bugrun(){
 				if(kingdead) {
 					;check for amulet
 					if !nm_AmuletPrompt(((KingBeetleAmuletMode = 1) ? 1 : 3), "King Beetle")
-						nm_setStatus("Looting", "King Beetle"), nm_loot(13.5, 7, "right", 1)							
+						nm_setStatus("Looting", "King Beetle"), nm_loot(13.5, 7, "right", 1)
 					TotalBossKills:=TotalBossKills+1
 					SessionBossKills:=SessionBossKills+1
 					PostSubmacroMessage("StatMonitor", 0x5555, 1, 1)
@@ -16116,7 +16738,7 @@ nm_Mondo(){
 		while(repeat){
 			nm_Reset(0, 2000, 0)
 			nm_setStatus("Traveling", ("Mondo (" . MondoAction . ")"))
-			nm_gotoPlanter("mountain top")
+			pl_gotoPlanter("mountain top")
 			nm_createWalk(nm_Walk(14, RightKey) "`nsend '{" RotLeft "}'")
 			KeyWait "F14", "D T5 L"
 			KeyWait "F14", "T30 L"
@@ -16278,7 +16900,7 @@ nm_Mondo(){
 	}
 }
 nm_GoGather(){
-	global youDied
+	global youDied, QuestGatherField
 		, TCFBKey, AFCFBKey, TCLRKey, AFCLRKey, FwdKey, LeftKey, BackKey, RightKey, RotLeft, RotRight, SC_E, KeyDelay
 		, MoveMethod
 		, CurrentFieldNum
@@ -16298,7 +16920,6 @@ nm_GoGather(){
 		, GatherStartTime, TotalGatherTime, SessionGatherTime, ConvertStartTime, TotalConvertTime, SessionConvertTime
 		, GameFrozenCounter
 		, BlackQuestCheck, BrownQuestCheck, BuckoQuestCheck, RileyQuestCheck, PolarQuestCheck
-		, BlackQuestComplete, BrownQuestComplete, BuckoQuestComplete, RileyQuestComplete, PolarQuestComplete
 
 	;VICIOUS BEE
 	if nm_NightInterrupt()
@@ -16381,7 +17002,7 @@ nm_GoGather(){
 		if((BlackQuestCheck || BrownQuestCheck || BuckoQuestCheck || RileyQuestCheck || PolarQuestCheck) && (QuestGatherField && QuestGatherField!="None")){
 			fieldOverrideReason:="Quest"
 			thisfield:=QuestGatherField
-			if(QuestGatherField=FieldName1) {
+			if (QuestGatherField = FieldName1 && !qs_questPetal()) {
 				FieldName:=QuestGatherField
 				FieldPattern:=FieldPattern1
 				FieldPatternSize:=FieldPatternSize1
@@ -16523,7 +17144,7 @@ nm_GoGather(){
 	nm_OpenMenu()
 	;reset
 	if(fieldOverrideReason="None" || fieldOverrideReason="Boost") {
-		nm_Reset(2)
+		nm_Reset(1)
 		;check if gathering field is boosted
 		blueBoosterFields:=["Pine Tree", "Bamboo", "Blue Flower", "Stump"]
 		redBoosterFields:=["Rose", "Strawberry", "Mushroom", "Pepper"]
@@ -16594,7 +17215,7 @@ nm_GoGather(){
 	nm_gotoField(FieldName)
 	nm_autoFieldBoost(FieldName)
 	nm_fieldBoostGlitter()
-	nm_PlanterTimeUpdate(FieldName)
+	pl_planterTimeUpdate(FieldName)
 	field_limit := DurationFromSeconds(FieldUntilMins*60, "mm:ss")
 	ConvertGatherFlag := 1
 	if(fieldOverrideReason="None") {
@@ -16602,8 +17223,11 @@ nm_GoGather(){
 	} else if(fieldOverrideReason="Quest") {
 		if ((RotateQuest = "Polar") || (RotateQuest = "Black"))
 			ConvertGatherFlag := 0
-		if (IsSet(RotateQuest) && (%RotateQuest%QuestCheck = 1))
-			nm_%RotateQuest%QuestProg()
+		if !qs_questGatherCheck(true) {
+			QuestGatherField := "None"
+			nm_OpenMenu()
+			return
+		}
 		nm_setStatus("Gathering", RotateQuest . " " . fieldOverrideReason . " - " . FieldName "`nLimit " field_limit " - " FieldPattern " - " FieldPatternSize " - " FieldSprinklerLoc " " FieldSprinklerDist)
 	} else {
 		nm_setStatus("Gathering", fieldOverrideReason . " - " . FieldName "`nLimit " field_limit " - " FieldPattern " - " FieldPatternSize " - " FieldSprinklerLoc " " FieldSprinklerDist)
@@ -16727,16 +17351,10 @@ nm_GoGather(){
 			}
 			if (Mod(A_Index, 100) = 1) { ; every 5s
 				;quest interrupts
-				if ((fieldOverrideReason="Quest") && IsSet(RotateQuest) && (%RotateQuest%QuestCheck = 1)) {
-					nm_%RotateQuest%QuestProg()
-					if(FieldPatternShift) {
-						nm_setShiftLock(1)
-					}
-					;interrupt if
-					if (thisfield!=QuestGatherField || %RotateQuest%QuestComplete){ ;change fields or this field is complete
-						interruptReason := "Next Quest Step"
-						break
-					}
+				if fieldOverrideReason = "Quest" && (!%RotateQuest%QuestCheck || !qs_questGatherCheck()) {
+					QuestGatherField := "None"
+					interruptReason := "Next Quest Step"
+					break
 				}
 			}
 
@@ -16747,11 +17365,6 @@ nm_GoGather(){
 					continue
 				;Manual planter gather interrupt
 				if ((fieldOverrideReason="Manual Planter") && (PlanterMode = 1) && (MPlanterGatherA)) {
-					;update current field planter progress every 2 minutes during planter gather
-					If ((nowUnix()-MPlanterGatherDetectionTime)>120) {
-						nm_PlanterTimeUpdate(FieldName, 0)
-						MPlanterGatherDetectionTime := nowUnix()
-					}
 					;interrupt if
 					if (((nowUnix() >= PlanterHarvestTime1) && (eligible.Has(1))) || ((nowUnix() >= PlanterHarvestTime2) && (eligible.Has(2))) || ((nowUnix() >= PlanterHarvestTime3) && (eligible.Has(3)))) {
 						interruptReason := "Planter Harvest"
@@ -16782,6 +17395,11 @@ nm_GoGather(){
 			break
 		}
 		(FDCEnabled) && nm_fieldDriftCompensation()
+		;update current field planter progress every 2 minutes during planter gather
+		if ((fieldOverrideReason="Manual Planter") && (PlanterMode = 1) && (MPlanterGatherA) && ((nowUnix()-MPlanterGatherDetectionTime)>120) && !nm_GatherBoostInterrupt()) {
+			pl_planterTimeUpdate(FieldName, 0)
+			MPlanterGatherDetectionTime := nowUnix()
+		}
 	}
 	nm_endWalk()
 
@@ -16804,7 +17422,7 @@ nm_GoGather(){
 		;close quest log if necessary
 		nm_OpenMenu()
 		;check any planter progress
-		nm_PlanterTimeUpdate(FieldName)
+		pl_planterTimeUpdate(FieldName)
 		;whirligig
 		if (WhirligigKey!="None" && (nowUnix()-LastWhirligig)>180
 		&& (!PFieldBoosted || (PFieldBoosted && GatherFieldBoosted))){
@@ -16832,9 +17450,9 @@ nm_GoGather(){
 
 			Send "{ " RotDown " 10}{ " RotUp " 7}{" ZoomIn " 10}"
 
-			if !nm_SetHiveCameraDirection(1)
+			if !nm_HiveCameraDirection(true) ; fromWhirligig flag
 				nm_setStatus("Warning", "Unable to confirm hive!")
-			
+
 			LastWhirligig:=nowUnix()
 			IniWrite LastWhirligig, "settings\nm_config.ini", "Boost", "LastWhirligig"
 			nm_convert() ;convert all pollen, then reset if needed.
@@ -16859,9 +17477,11 @@ nm_gather(pattern, index, patternsize:="M", reps:=1, facingcorner:=0){
 
 	DetectHiddenWindows 1
 	if ((index = 1) || !WinExist("ahk_class AutoHotkey ahk_pid " currentWalk.pid))
+	{
 		nm_createWalk(patterns[pattern], "pattern",
 			(
 			'
+			' nm_PathVars(true) '
 			size:=' size '
 			reps:=' reps '
 			facingcorner:=' facingcorner '
@@ -16881,19 +17501,10 @@ nm_gather(pattern, index, patternsize:="M", reps:=1, facingcorner:=0){
 			FieldRotateDirection:="' FieldRotateDirection '"
 			FieldRotateTimes:=' FieldRotateTimes '
 			FieldDriftCheck:=' FieldDriftCheck '
-			nm_CameraRotation(Dir, count) {
-				Static LR := 0, UD := 0, init := OnExit((*) => send("{" Rot%(LR > 0 ? "Left" : "Right")% " " Mod(Abs(LR), 8) "}{" Rot%(UD > 0 ? "Up" : "Down")% " " Abs(UD) "}"), -1)
-				send "{" Rot%Dir% " " count "}"
-				Switch Dir,0 {
-					Case "Left": LR -= count
-					Case "Right": LR += count
-					Case "Up": UD -= count
-					Case "Down": UD += count
-				}
-			}
 			'
 			)
 		) ; create / replace cycled walk script for this gather session
+	}
 	else
 		Send "{F13}" ; start new cycle
 	DetectHiddenWindows 0
@@ -16940,6 +17551,7 @@ nm_Walk(tiles, MoveKey1, MoveKey2:=0){ ; string form of the function which holds
 }
 nm_createWalk(movement, name:="", vars:="") ; this function generates the 'walk' code and runs it for a given 'movement' (AHK code string), using movespeed correction if 'NewWalk' is enabled and legacy movement otherwise
 {
+	global NewWalk
 	; F13 is used by 'natro_macro.ahk' to tell 'walk' to complete a cycle
 	; F14 is held down by 'walk' to indicate that the cycle is in progress, then released when the cycle is finished
 	; F16 can be used by any script to pause / unpause the walk script, when unpaused it will resume from where it left off
@@ -16974,7 +17586,7 @@ nm_createWalk(movement, name:="", vars:="") ; this function generates the 'walk'
 	(
 	'
 	#Include "Walk.ahk"
-	
+
 	movespeed := ' MoveSpeedNum '
 	both            := (Mod(movespeed*1000, 1265) = 0) || (Mod(Round((movespeed+0.005)*1000), 1265) = 0)
 	hasty_guard     := (both || Mod(movespeed*1000, 1100) < 0.00001)
@@ -17048,7 +17660,7 @@ nm_createWalk(movement, name:="", vars:="") ; this function generates the 'walk'
 	exec := shell.Exec('"' exe_path64 '" /script /force *')
 	exec.StdIn.Write(script), exec.StdIn.Close()
 
-	if WinWait("ahk_class AutoHotkey ahk_pid " exec.ProcessID, , 2) {
+	if WinWait("ahk_class AutoHotkey ahk_pid " exec.ProcessID, , 20) {
 		DetectHiddenWindows 0
 		currentWalk.pid := exec.ProcessID, currentWalk.name := name
 		return 1
@@ -17061,6 +17673,13 @@ nm_createWalk(movement, name:="", vars:="") ; this function generates the 'walk'
 nm_endWalk() ; this function ends the walk script
 {
 	global currentWalk
+	if ((DllCall("GetAsyncKeyState", "Int", 0x7D, "Short") & 0x8000) && !GetKeyState("F14"))
+	{
+		thisThread := DllCall("GetCurrentThreadId", "UInt")
+		robloxThread := DllCall("GetWindowThreadProcessId", "Ptr", GetRobloxHWND(), "Ptr", 0, "UInt")
+		if DllCall("AttachThreadInput", "UInt", thisThread, "UInt", robloxThread, "Int", 1)
+			DllCall("AttachThreadInput", "UInt", thisThread, "UInt", robloxThread, "Int", 0)
+	}
 	DetectHiddenWindows 1
 	try WinClose "ahk_class AutoHotkey ahk_pid " currentWalk.pid
 	DetectHiddenWindows 0
@@ -17187,7 +17806,7 @@ nm_convert(){
 				Gdip_DisposeImage(pBMScreen)
 				nm_setStatus("Converting", "Balloon Refreshed")
 				IniWrite LastConvertBalloon:=nowUnix(), "settings\nm_config.ini", "Settings", "LastConvertBalloon"
-				PostSubmacroMessage("background", 0x5554, 6, LastConvertBalloon)
+				PostSubmacroMessage("Background", 0x5554, 6, LastConvertBalloon)
 				strikes := 10
 				break
 			}
@@ -17248,7 +17867,7 @@ nm_convert(){
 				duration := DurationFromSeconds(BalloonConvertTime, "mm:ss")
 				nm_setStatus("Converting", "Balloon Refreshed`nTime: " duration)
 				IniWrite LastConvertBalloon:=nowUnix(), "settings\nm_config.ini", "Settings", "LastConvertBalloon"
-				PostSubmacroMessage("background", 0x5554, 6, LastConvertBalloon)
+				PostSubmacroMessage("Background", 0x5554, 6, LastConvertBalloon)
 			}
 		}
 	}
@@ -17479,102 +18098,96 @@ nm_fieldDriftCompensation(){
 		click "up"
 	}
 }
-nm_LocateSprinkler(&X:="", &Y:=""){ ; find client coordinates of approximately closest saturator to player/center
-	global bitmaps, sprinklerImages
-	n := sprinklerImages.Length
+nm_LocateSprinkler(&x := "", &y := "") {
+	global windowX, windowY, windowWidth, windowHeight
+	static cyan := Buffer(16, 0)
+	x := y := ""
 
-	hwnd := GetRobloxHWND()
-	offsetY := GetYOffset(hwnd)
-	GetRobloxClientPos(hwnd)
-	pBMScreen := Gdip_BitmapFromScreen(windowX "|" (windowY + offsetY + 75) "|" (hWidth := windowWidth) "|" (hHeight := windowHeight - offsetY - 75) "|")
-
-	Gdip_LockBits(pBMScreen, 0, 0, hWidth, hHeight, &hStride, &hScan, &hBitmapData, 1)
-	hWidth := NumGet(hBitmapData, 0, "UInt"), hHeight := NumGet(hBitmapData, 4, "UInt")
-
-	local n1width, n1height, n1Stride, n1Scan, n1BitmapData
-		, n1width, n1height, n2Stride, n2Scan, n2BitmapData
-		, n1width, n1height, n3Stride, n3Scan, n3BitmapData
-	for i,k in sprinklerImages
-	{
-		Gdip_GetImageDimensions(bitmaps[k], &n%i%Width, &n%i%Height)
-		Gdip_LockBits(bitmaps[k], 0, 0, n%i%Width, n%i%Height, &n%i%Stride, &n%i%Scan, &n%i%BitmapData)
-		n%i%Width := NumGet(n%i%BitmapData, 0, "UInt"), n%i%Height := NumGet(n%i%BitmapData, 4, "UInt")
-	}
-
-	d := 11 ; divisions (odd positive integer such that w,h > n%i%Width,n%i%Height for all i<=n)
-	m := d//2 ; midpoint of d (along with m + 1), used frequently in calculations
-	v := 50 ; variation
-	w := hWidth//d, h := hHeight//d
-
-	; to search from centre (approximately), we will split the rectangle like a pinwheel configuration and search outwards (notice SearchDirection)
-	Loop m + 1
-	{
-		if (A_Index = 1)
-		{
-			; initial rectangle (center)
-			d1 := m, d2 := m + 1
-			OuterX1 := d1 * w, OuterX2 := d2 * w
-			OuterY1 := d1 * h, OuterY2 := d2 * h
-			Loop n
-				if (Gdip_MultiLockedBitsSearch(hStride, hScan, hWidth, hHeight, n%A_Index%Stride, n%A_Index%Scan, n%A_Index%Width, n%A_Index%Height, &pos, OuterX1, OuterY1, OuterX2-n%A_Index%Width+1, OuterY2-n%A_Index%Height+1, v, 1, 1) > 0)
-					break 2
-		}
-		else
-		{
-			; upper-right
-			dx1 := m + 2 - A_Index, dx2 := m + A_Index
-			OuterX1 := dx1 * w, OuterX2 := dx2 * w
-			dy1 := m + 1 - A_Index, dy2 := m + 2 - A_Index
-			OuterY1 := dy1 * h, OuterY2 := dy2 * h
-			Loop n
-				if (Gdip_MultiLockedBitsSearch(hStride, hScan, hWidth, hHeight, n%A_Index%Stride, n%A_Index%Scan, n%A_Index%Width, n%A_Index%Height, &pos, OuterX1, OuterY1, OuterX2-n%A_Index%Width+1, OuterY2-n%A_Index%Height+1, v, 2, 1) > 0)
-					break 2
-
-			; lower-right
-			dx1 := m - 1 + A_Index, dx2 := m + A_Index
-			OuterX1 := dx1 * w, OuterX2 := dx2 * w
-			dy1 := m + 2 - A_Index, dy2 := m + A_Index
-			OuterY1 := dy1 * h, OuterY2 := dy2 * h
-			Loop n
-				if (Gdip_MultiLockedBitsSearch(hStride, hScan, hWidth, hHeight, n%A_Index%Stride, n%A_Index%Scan, n%A_Index%Width, n%A_Index%Height, &pos, OuterX1, OuterY1, OuterX2-n%A_Index%Width+1, OuterY2-n%A_Index%Height+1, v, 5, 1) > 0)
-					break 2
-
-			; lower-left
-			dx1 := m + 1 - A_Index, dx2 := m - 1 + A_Index
-			OuterX1 := dx1 * w, OuterX2 := dx2 * w
-			dy1 := m - 1 + A_Index, dy2 := m + A_Index
-			OuterY1 := dy1 * h, OuterY2 := dy2 * h
-			Loop n
-				if (Gdip_MultiLockedBitsSearch(hStride, hScan, hWidth, hHeight, n%A_Index%Stride, n%A_Index%Scan, n%A_Index%Width, n%A_Index%Height, &pos, OuterX1, OuterY1, OuterX2-n%A_Index%Width+1, OuterY2-n%A_Index%Height+1, v, 4, 1) > 0)
-					break 2
-
-			; upper-left
-			dx1 := m + 1 - A_Index, dx2 := m + 2 - A_Index
-			OuterX1 := dx1 * w, OuterX2 := dx2 * w
-			dy1 := m + 1 - A_Index, dy2 := m - 1 + A_Index
-			OuterY1 := dy1 * h, OuterY2 := dy2 * h
-			Loop n
-				if (Gdip_MultiLockedBitsSearch(hStride, hScan, hWidth, hHeight, n%A_Index%Stride, n%A_Index%Scan, n%A_Index%Width, n%A_Index%Height, &pos, OuterX1, OuterY1, OuterX2-n%A_Index%Width+1, OuterY2-n%A_Index%Height+1, v, 7, 1) > 0)
-					break 2
-		}
-	}
-
-	Gdip_UnlockBits(pBMScreen,&hBitmapData)
-	for i,k in sprinklerImages
-		Gdip_UnlockBits(bitmaps[k],&n%i%BitmapData)
-	Gdip_DisposeImage(pBMScreen)
-
-	if pos
-	{
-		x := SubStr(pos, 1, InStr(pos, ",") - 1), y := 75 + SubStr(pos, InStr(pos, ",") + 1)
-		return 1
-	}
-	else
-	{
-		x := "", y := ""
+	if !(hwnd := GetRobloxHWND()) || !GetRobloxClientPos(hwnd)
 		return 0
+
+	if !NumGet(cyan, "UInt")
+		loop 4
+			NumPut("UInt", 0xFF12D6F5, cyan, (A_Index-1)*4)
+
+	crop_y := GetYOffset(hwnd) + 75
+	width := windowWidth, height := windowHeight - crop_y
+	if width < 4 || height <= 0
+		return 0
+	screen := Gdip_BitmapFromScreen(windowX "|" (windowY+crop_y) "|" width "|" height)
+	if screen <= 1
+		return 0
+
+	locked := false
+	try {
+		if Gdip_LockBits(screen, 0, 0, width, height, &stride, &scan, &data, 1)
+			return 0
+		locked := true
+		groups := []
+		loop (height+4)//5 {
+			row := (A_Index-1)*5
+			start := 0
+			while start < width-3 && !Gdip_LockedBitsSearch(stride, scan, width, height,
+				16, cyan.Ptr, 4, 1, &col, &hit_y, start, row, width-3, row+1, 38) {
+				start := col+6
+				group := {left: col, right: col+3, top: row, bottom: row, hits: 1}
+				i := groups.Length+1
+				loop groups.Length {
+					i--
+					other := groups[i]
+					if row-other.bottom > 15
+						break
+					if col > other.right+12 || col+3 < other.left-12
+						continue
+					group.left := Min(group.left, other.left)
+					group.right := Max(group.right, other.right)
+					group.top := Min(group.top, other.top)
+					group.hits += other.hits
+					groups.RemoveAt(i)
+				}
+				groups.Push(group)
+			}
+		}
+
+		best := width*width + windowHeight*windowHeight
+		for body in groups {
+			w := body.right-body.left+1, h := body.bottom-body.top+5
+			if body.hits < 8 || h < 15 || w < 8 || w > 2*h || h > 4*w || body.hits*120 < w*h
+				continue
+			cx := (body.left+body.right)//2, cy := (body.top+body.bottom)//2
+			distance := (cx-width//2)**2 + (cy+crop_y-windowHeight//2)**2
+			if distance >= best || !has_cap(body, cx, w, h)
+				continue
+			best := distance, x := cx, y := cy+crop_y
+		}
+		return x != ""
+	} finally {
+		if locked
+			Gdip_UnlockBits(screen, &data)
+		Gdip_DisposeImage(screen)
+	}
+
+	; top cap of sprinkler actual black magic fuckery.
+	has_cap(body, cx, w, h)
+	{
+		radius := Max(5, w//3)
+		left := Max(0, cx-radius), right := Min(width-1, cx+radius)
+		top := Max(0, body.top-h//2)
+		step := Max(2, h//16)
+		hits := 0
+		loop (body.bottom-top)//step+1 {
+			ptr := scan+(top+(A_Index-1)*step)*stride
+			loop (right-left)//step+1 {
+				rgb := NumGet(ptr+(left+(A_Index-1)*step)*4, "UInt")
+				r := (rgb>>16)&255, g := (rgb>>8)&255, b := rgb&255
+				if r >= 60 && r-g <= 35 && g-r <= 60 && r-b >= 16 && g-b >= 42 && ++hits >= 5
+					return true
+			}
+		}
+		return false
 	}
 }
+
 ;move function //todo: deprecated! replace throughout script with nm_Walk
 nm_Move(MoveTime, MoveKey1, MoveKey2:="None"){
 	PrevKeyDelay:=A_KeyDelay
@@ -17944,7 +18557,7 @@ nm_claimHiveSlot(){
 		if (A_Index > 1)
 		{
 			resetTime:=nowUnix()
-			PostSubmacroMessage("background", 0x5554, 1, resetTime)
+			PostSubmacroMessage("Background", 0x5554, 1, resetTime)
 			ActivateRoblox()
 			PrevKeyDelay := A_KeyDelay
 			SetKeyDelay 250+KeyDelay
@@ -18011,7 +18624,7 @@ nm_claimHiveSlot(){
 		}
 
 		; old system
-		
+
 		;go to slot 1
 		Sleep 500
 		GetRobloxClientPos(hwnd)
@@ -18117,7 +18730,9 @@ nm_activeHoney(){
 		x1 := windowX + windowWidth//2 - 90
 		y1 := windowY + offsetY
 		try
-			result := PixelSearch(&bx2, &by2, x1, y1, x1+70, y1+34, 0xFFE280, 20)
+			for colour in [0xFFE280, 0xF6C26E, 0xEEA25C, 0xE6824A]
+				if (result := PixelSearch(&bx2, &by2, x1, y1+3, x1+70, y1+34, colour, 20))
+					break
 		catch
 			result := 0
 		if (result = 1){
@@ -18240,8 +18855,8 @@ nm_confirmNight()
 
 	pBMArea := Gdip_BitmapFromScreen(windowX+300 "|" windowY+windowHeight//2+50 "|" windowWidth-600 "|" windowHeight//2-50) ; searches bottom middle of the screen with offset
 
-	for key, bitmap in bitmaps["confirm_night"] 
-		if Gdip_ImageSearch(pBMArea, bitmap) = 1
+	for key, bitmap in bitmaps["confirm_night"]
+		if Gdip_ImageSearch(pBMArea, bitmap,,,,,, 4) = 1
 			isNight := 1
 
 	Gdip_DisposeImage(pBMArea)
@@ -18249,7 +18864,7 @@ nm_confirmNight()
 
 	if isNight
 		nm_SetStatus("Confirmed", "Night")
-	else 
+	else
 		nm_SetStatus("Aborting", "Not night")
 
 	return isNight
@@ -18272,11 +18887,11 @@ nm_ViciousBee(){
  * @returns {x = 0} if all fields checked
  * @returns {x = 1} if success
  */
-nm_locateVB(){ 
+nm_locateVB(){
 	global VBfieldStart, VBStart := nowUnix(), fieldsChecked := 0, attackingVB := 0
 	; don't run if disabled or only daily bonus
 	if (StingerCheck=0) || (StingerDailyBonusCheck=1 && (VBStart-VBLastKilled)<79200) {
-		return -1 
+		return -1
 	}
 
 	static VBData := [
@@ -18336,13 +18951,13 @@ nm_locateVB(){
 			return -2
 	}
 
-	
+
 	nm_setStatus("Starting", "Vicious Bee Cycle")
 	nm_updateAction("Stingers")
 
 	for data in VBData
 	{
-		if !data.enabled || data.bees >= HiveBees
+		if !data.enabled || data.bees > HiveBees
 			continue
 		; This is built into the game
 		if (nowUnix() - VBStart) > 300
@@ -18350,14 +18965,14 @@ nm_locateVB(){
 
 		fieldsChecked++
 		global VBfieldStart := nowUnix()
-		
+
 		fieldloop:
 		while (A_Index < 4) || attackingVB ; keep going to field if attacking vb, max 3 loops otherwise
 		{
 			nm_Reset(0, 2000, 0)
 			nm_setStatus("Traveling", "Vicious Bee (" data.field ")" ((A_Index > 1) ? " — Attempt " A_Index : ""))
 			nm_gotoField(data.field)
-			
+
 			if attackingVB {
 				switch (vic := nm_killVB(data.field)).result {
 					case VBResults.success, VBResults.failed: ; death message or timeout
@@ -18406,7 +19021,7 @@ VBEnd(vic){
 
 	nm_setStatus("Completed"
 	, "Vicious Bee — " vic.result  " — " vic.reason
-	. "`nTime: " DurationFromSeconds(nowUnix() - VBStart, "mm:ss") 
+	. "`nTime: " DurationFromSeconds(nowUnix() - VBStart, "mm:ss")
 	. "`nFields Checked: " fieldsChecked)
 
 	if vic.result = VBResults.success {
@@ -18416,7 +19031,7 @@ VBEnd(vic){
 		return 1
 	}
 }
-/** 
+/**
  * Create a movement with vicious bee detection. Used in both find and attack VB
  * @returns {{result: found/dead/retry/0, reason?: youDied/inactivehoney}}
  */
@@ -18516,59 +19131,77 @@ nm_killVB(field) {
  * @returns {{result: found/dead/0}}
  */
 nm_VBCheck() {
-	static LastRan := 0
+	; static LastRan := 0
 	GetRobloxClientPos()
-	offsetY := GetYOffset()
-	if (nowUnix()-LastRan>=40) { ; chat translucent after 3 seconds, text dissapears after 40 seconds
-		if !GetKeyState("F14")
-			nm_OpenChat()
-		else
-			MouseMove(windowX + windowWidth - 22, windowY + offsetY + 60), MouseMove(windowX+350, windowY+offsetY+100)
-		sleep 50
-		LastRan := nowUnix()
+	; offsetY := GetYOffset()
+	; if (nowUnix()-LastRan>=40) { ; chat translucent after 3 seconds, text dissapears after 40 seconds
+	; 	if !GetKeyState("F14")
+	; 		nm_OpenChat()
+	; 	else
+	; 		MouseMove(windowX + windowWidth - 22, windowY + offsetY + 60), MouseMove(windowX+350, windowY+offsetY+100)
+	; 	sleep 50
+	; 	LastRan := nowUnix()
+	; }
+
+	; pBMScreen := Gdip_BitmapFromScreen(windowX + windowWidth - 8 - (windowWidth>=1195 ? 475 : windowWidth/2.5) "|" windowY+offsetY+40 "|" (windowWidth>=1195 ? 475 : windowWidth/2.5) "|" (windowHeight>=1156 ? 334 : windowHeight/3.464))
+    lines := nm_cornerPrompt()
+	for line in lines {
+		if InStr(line.Text, "Vic") && InStr(line.Text, "eated")
+			return { result: VBResults.dead }
+		if InStr(line.Text, "Vic") && InStr(StrReplace(line.Text, "H", "tt"), "attack")
+			return { result: VBResults.found }
 	}
 
-	pBMScreen := Gdip_BitmapFromScreen(windowX + windowWidth - 8 - (windowWidth>=1195 ? 475 : windowWidth/2.5) "|" windowY+offsetY+40 "|" (windowWidth>=1195 ? 475 : windowWidth/2.5) "|" (windowHeight>=1156 ? 334 : windowHeight/3.464))
-    
-	for , bitmap in bitmaps["viciousbee"]["dead"] {
-        if Gdip_ImageSearch(pBMScreen, bitmap,,,,,, 5) {
-            Gdip_DisposeImage(pBMScreen)
-            return { result: VBResults.dead }
-        }
-    }
-    for , bitmap in bitmaps["viciousbee"]["found"] {
-        if Gdip_ImageSearch(pBMScreen, bitmap,,,,,, 5) {
-            Gdip_DisposeImage(pBMScreen)
-            return { result: VBResults.found }
-        }
-    }
-    Gdip_DisposeImage(pBMScreen)
     return { result: 0 }
 }
-;//todo: make it work if someone has chat disabled
 ; open roblox chat
-nm_OpenChat(msg:="") {
-    PrevKeyDelay := A_KeyDelay
-    SetKeyDelay 50
-	Send "{" SC_Slash "}" msg "`n"
-    SetKeyDelay PrevKeyDelay
+nm_openChat(){
+	static BaselineHex := 0xffF7F7F8
+	static nOpen := (p := Gdip_CreateBitmap(14, 3), G := Gdip_GraphicsFromImage(p), Gdip_GraphicsClear(G, BaselineHex), Gdip_DeleteGraphics(G), p)
+	static nClosed := Gdip_CloneBitmapArea(nOpen, 0, 0, 1, 3)
+
+    GetRobloxClientPos()
+	yOffset := GetYOffset()
+
+	;14w bitmap to avoid mistaking a notification for the chat color being filled.
+    pBMHaystack := Gdip_BitmapFromScreen(windowX + 120 "|" windowY + yOffset - 20 "|250|50")
+
+    isOpen := (Gdip_ImageSearch(pBMHaystack, nOpen, , , , , , 20) > 0)
+    isClosed := (Gdip_ImageSearch(pBMHaystack, nClosed, &out, , , , , 0) > 0)
+
+	Gdip_DisposeImage(pBMHaystack)
+
+    if (!isOpen && isClosed)
+	{
+        coords := StrSplit(out, ",")
+        Click(windowX + 120 + coords[1], windowY + yOffset - 20 + coords[2])
+    }
+}
+nm_cornerPrompt() {
+	global OCREngine
+	GetRobloxClientPos()
+	pBMScreen := Gdip_BitmapFromScreen(windowX + (windowWidth - 400) "|" windowY + windowHeight * 2 // 3  "|400|" windowHeight // 3)
+	lines := []
+	try lines := OCREngine.ReadFromGpBitmap(pBMScreen).Lines
+	Gdip_DisposeImage(pBMScreen)
+	return lines
 }
 nm_IncrementStat(stat, amount:=1){ ; //todo: add to Quests/Bugrun when they are rewritten
 	global TotalBossKills, SessionBossKills
 	, TotalViciousKills, SessionViciousKills
 	, TotalBugKills, SessionBugKills
-	, TotalPlanters, SessionPlanters
-	, TotalQuestsDone, SessionQuestsDone
+	, TotalPlantersCollected, SessionPlantersCollected
+	, TotalQuestsComplete, SessionQuestsComplete
 	, TotalDisconnects, SessionDisconnects
-	StatEnum := Map("BossKills",1
-		,"ViciousKills",2
-		,"BugKills",3
-		,"Planters",4
-		,"QuestsDone",5
-		,"Disconnects",6
+	static StatEnum := Map("BossKills", 1
+		, "ViciousKills", 2
+		, "BugKills", 3
+		, "PlantersCollected", 4
+		, "QuestsComplete", 5
+		, "Disconnects", 6
 	)
-	IniWrite (++Total%stat%), "settings\nm_config.ini", "Status", "Total" stat
-	IniWrite (++Session%stat%), "settings\nm_config.ini", "Status", "Session" stat
+	IniWrite (Total%stat% += amount), "settings\nm_config.ini", "Status", "Total" stat
+	IniWrite (Session%stat% += amount), "settings\nm_config.ini", "Status", "Session" stat
 	PostSubmacroMessage("StatMonitor", 0x5555, StatEnum[stat], amount)
 }
 nm_hotbar(boost:=0){
@@ -18694,1524 +19327,6 @@ nm_hotbar(boost:=0){
 	}
 }
 
-;quest functions //todo: pending rewrite: lots of code duplication and inefficiencies!
-nm_QuestRotate(){
-	global QuestGatherField, RotateQuest, BlackQuestCheck, BlackQuestComplete, LastBlackQuest, BrownQuestCheck, BuckoQuestCheck, BuckoQuestComplete, RileyQuestCheck, RileyQuestComplete, HoneyQuestCheck, PolarQuestCheck, GatherFieldBoostedStart, LastGlitter, MondoBuffCheck, PMondoGuid, LastGuid, MondoAction, LastMondoBuff, bitmaps
-
-	if ((BlackQuestCheck=0) && (BrownQuestCheck=0) && (BuckoQuestCheck=0) && (RileyQuestCheck=0) && (HoneyQuestCheck=0) && (PolarQuestCheck=0))
-		return
-	if (nm_NightInterrupt() || nm_MondoInterrupt() || nm_GatherBoostInterrupt())
-		return
-
-	;open quest log
-	nm_OpenMenu("questlog")
-
-	;polar bear quest
-	nm_PolarQuest()
-
-	if (QuestGatherField = "None") {
-		;black bear quest first
-		nm_BlackQuest()
-
-		;black bear quest is complete but not yet time to turn in, move onto next quest
-		if(BlackQuestCheck=0 || (BlackQuestComplete && (nowUnix()-LastBlackQuest)<3600)) {
-			;bucko quest
-			nm_BuckoQuest()
-			if(BuckoQuestCheck=0 || BuckoQuestComplete=2) {
-				nm_RileyQuest()
-			}
-		}
-	}
-
-	if (QuestGatherField = "None") {
-		;all previous quests did not set a QuestGatherField, so check brown bear quest
-		nm_BrownQuest()
-	}
-
-	;honey bee quest
-	nm_HoneyQuest()
-}
-nm_HoneyQuest(){
-	global HoneyStart
-	global HoneyQuestCheck
-	global HoneyQuestProgress
-	global HoneyQuestComplete:=1
-	global QuestBarSize
-	global QuestBarGapSize
-	global QuestBarInset
-	global state, bitmaps
-	if(!HoneyQuestCheck)
-		return
-	nm_setShiftLock(0)
-	nm_OpenMenu("questlog")
-
-	hwnd := GetRobloxHWND()
-	offsetY := GetYOffset(hwnd)
-	;search for honey quest
-	Loop 70
-	{
-		Qfound:=nm_imgSearch("honeyhunt.png",50,"quest")
-		if (Qfound[1]=0) {
-			if (A_Index > 1)
-				Gdip_DisposeImage(pBMLog)
-			break
-		}
-
-		ActivateRoblox()
-		switch A_Index
-		{
-			case 1:
-			GetRobloxClientPos(hwnd)
-			MouseMove windowX+30, windowY+offsetY+200, 5
-			Loop 50 ; scroll all the way up
-			{
-				MouseMove windowX+30, windowY+offsetY+200, 5
-				sendinput "{WheelUp}"
-				Sleep 50
-			}
-			pBMLog := Gdip_BitmapFromScreen(windowX+30 "|" windowY+offsetY+180 "|30|400")
-
-			default:
-			GetRobloxClientPos(hwnd)
-			MouseMove windowX+30, windowY+offsetY+200, 5
-			sendinput "{WheelDown}"
-			Sleep 500 ; wait for scroll to finish
-			pBMScreen := Gdip_BitmapFromScreen(windowX+30 "|" windowY+offsetY+180 "|30|400")
-			if (Gdip_ImageSearch(pBMScreen, pBMLog, , , , , , 50) = 1) { ; end of quest log
-				Gdip_DisposeImage(pBMLog), Gdip_DisposeImage(pBMScreen)
-				break
-			}
-			Gdip_DisposeImage(pBMLog), pBMLog := Gdip_CloneBitmap(pBMScreen), Gdip_DisposeImage(pBMScreen)
-		}
-	}
-	Sleep 500
-
-	if(Qfound[1]=0){
-		;locate exact bottom of quest title bar coordinates
-		;titlebar = 30 pixels high
-		;quest objective bar spacing = 10 pixels
-		;quest objective bar height = 40 pixels
-		GetRobloxClientPos(hwnd)
-		MouseMove windowX+350, windowY+offsetY+100
-		xi := windowX
-		yi := windowY+Qfound[3]
-		ww := windowX+306
-		wh := windowY+windowHeight
-		fileName:="questbargap.png"
-		if DirExist(A_WorkingDir "\nm_image_assets")
-		{
-			try result := ImageSearch(&FoundX, &FoundY, xi, yi, ww, wh, "*5 " A_WorkingDir "\nm_image_assets\" fileName)
-			catch {
-				nm_setStatus("Error", "Image file " filename " was not found in:`n" A_WorkingDir "\nm_image_assets\" fileName)
-				Sleep 5000
-				ProcessClose DllCall("GetCurrentProcessId")
-			}
-		} else {
-			MsgBox "Folder location cannot be found:`n" A_WorkingDir "\nm_image_assets\"
-		}
-		HoneyStart:=(result = 1) ? [0, FoundX-windowX, FoundY-windowY] : [1, 0, 0]
-		;Update Honey quest progress in GUI
-		honeyProgress:=""
-		;also set next steps
-		questbarColor := PixelGetColor(windowX+QuestBarInset+10, windowY+HoneyStart[3]+QuestBarGapSize+5)
-		;temp%A_Index%:=questbarColor
-		if((questbarColor=0xF46C55) || (questbarColor=0x6EFF60)) {
-			HoneyQuestComplete:=0
-			completeness:="Incomplete"
-		}
-		;border color, white (titlebar), black (text)
-		else if((questbarColor!=0x96C3DE) && (questbarColor!=0xE5F0F7) && (questbarColor!=0x1B2A35)) {
-			HoneyQuestComplete:=1
-			completeness:="Complete"
-		} else {
-			completeness:="Unknown"
-		}
-		honeyProgress:=("Honey Tokens: " . completeness)
-		IniWrite honeyProgress, "settings\nm_config.ini", "Quests", "HoneyQuestProgress"
-		MainGui["HoneyQuestProgress"].Text := StrReplace(honeyProgress, "|", "`n")
-	}
-	if(HoneyQuestComplete)
-	{
-		nm_updateAction("Quest")
-		nm_gotoQuestgiver("Honey")
-		nm_setStatus("Starting", "Honey Quest: Honey Hunt")
-	}
-}
-nm_PolarQuestProg(){
-	global PolarQuestCheck
-	global PolarBear
-	global PolarQuest
-	global PolarStart
-	global PolarQuestProgress
-	global QuestGatherField:="None"
-	global QuestGatherFieldSlot:=0
-	global PolarQuestComplete:=1
-	global QuestLadybugs
-	global QuestRhinoBeetles
-	global QuestSpider
-	global QuestMantis
-	global QuestScorpions
-	global QuestWerewolf
-	global QuestBarSize
-	global QuestBarGapSize
-	global QuestBarInset
-	global state, bitmaps
-	if(!PolarQuestCheck)
-		return
-	nm_setShiftLock(0)
-	nm_OpenMenu("questlog")
-
-	hwnd := GetRobloxHWND()
-	offsetY := GetYOffset(hwnd)
-	;search for polar quest
-	Loop 70
-	{
-		Qfound:=nm_imgSearch("polar_bear.png",50,"quest")
-		if (Qfound[1]=0) {
-			if (A_Index > 1)
-				Gdip_DisposeImage(pBMLog)
-			break
-		}
-
-		Qfound:=nm_imgSearch("polar_bear2.png",50,"quest")
-		if (Qfound[1]=0) {
-			if (A_Index > 1)
-				Gdip_DisposeImage(pBMLog)
-			break
-		}
-
-		Qfound:=nm_imgSearch("polar_bear3.png",50,"quest")
-		if (Qfound[1]=0) {
-			if (A_Index > 1)
-				Gdip_DisposeImage(pBMLog)
-			break
-		}
-
-		ActivateRoblox()
-		switch A_Index
-		{
-			case 1:
-			GetRobloxClientPos(hwnd)
-			MouseMove windowX+30, windowY+offsetY+200, 5
-			Loop 50 ; scroll all the way up
-			{
-				MouseMove windowX+30, windowY+offsetY+200, 5
-				sendinput "{WheelUp}"
-				Sleep 50
-			}
-			pBMLog := Gdip_BitmapFromScreen(windowX+30 "|" windowY+offsetY+180 "|30|400")
-
-			default:
-			GetRobloxClientPos(hwnd)
-			MouseMove windowX+30, windowY+offsetY+200, 5
-			sendinput "{WheelDown}"
-			Sleep 500 ; wait for scroll to finish
-			pBMScreen := Gdip_BitmapFromScreen(windowX+30 "|" windowY+offsetY+180 "|30|400")
-			if (Gdip_ImageSearch(pBMScreen, pBMLog, , , , , , 50) = 1) { ; end of quest log
-				Gdip_DisposeImage(pBMLog), Gdip_DisposeImage(pBMScreen)
-				break
-			}
-			Gdip_DisposeImage(pBMLog), pBMLog := Gdip_CloneBitmap(pBMScreen), Gdip_DisposeImage(pBMScreen)
-		}
-	}
-	Sleep 500
-
-	if(Qfound[1]=0){
-		;locate exact bottom of quest title bar coordinates
-		;titlebar = 30 pixels high
-		;quest objective bar spacing = 10 pixels
-		;quest objective bar height = 40 pixels
-		GetRobloxClientPos(hwnd)
-		MouseMove windowX+350, windowY+offsetY+100
-		xi := windowX
-		yi := windowY+Qfound[3]
-		ww := windowX+306
-		wh := windowY+windowHeight
-		fileName:="questbargap.png"
-		if DirExist(A_WorkingDir "\nm_image_assets")
-		{
-			try result := ImageSearch(&FoundX, &FoundY, xi, yi, ww, wh, "*5 " A_WorkingDir "\nm_image_assets\" fileName)
-			catch {
-				nm_setStatus("Error", "Image file " filename " was not found in:`n" A_WorkingDir "\nm_image_assets\" fileName)
-				Sleep 5000
-				ProcessClose DllCall("GetCurrentProcessId")
-			}
-		} else {
-			MsgBox "Folder location cannot be found:`n" A_WorkingDir "\nm_image_assets\"
-		}
-		PolarStart:=(result = 1) ? [0, FoundX-windowX, FoundY-windowY] : [1, 0, 0]
-		;determine Quest name
-		xi := windowX
-		yi := windowY+PolarStart[3]-30
-		ww := windowX+306
-		wh := windowY+PolarStart[3]
-		for key, value in PolarBear {
-			filename:=(key . ".png")
-			try
-				result := ImageSearch(&FoundX, &FoundY, xi, yi, ww, wh, "*10 nm_image_assets\" fileName)
-			catch
-				result := 0
-			if(result = 1) {
-				PolarQuest:=key
-				questSteps:=PolarBear[key].Length
-				;make sure full quest is visible
-				loop 5 {
-					found:=0
-					NextY:=windowY+PolarStart[3]
-					loop questSteps {
-						try
-							result := ImageSearch(&FoundX, &FoundY, windowX+QuestBarInset, NextY, windowX+QuestBarInset+300, NextY+QuestBarGapSize, "*5 nm_image_assets\questbargap.png")
-						catch
-							result := 0
-						if(result = 1) {
-							NextY:=NextY+QuestBarSize
-							found:=found+1
-						} else {
-							break
-						}
-					}
-					if(found<questSteps) {
-						MouseMove windowX+30, windowY+offsetY+225
-						Sleep 50
-						Send "{WheelDown 1}"
-						Sleep 50
-						PolarStart[3]-=150
-						Sleep 500
-					} else {
-						break 2
-					}
-				}
-				break
-			}
-		}
-		;Update Polar quest progress in GUI
-		;also set next steps
-		QuestGatherField:="None"
-		QuestGatherFieldSlot:=0
-		newLine:="|"
-		polarProgress:=""
-		num:=PolarBear[PolarQuest].Length
-		loop num {
-			action:=PolarBear[PolarQuest][A_Index][2]
-			where:=PolarBear[PolarQuest][A_Index][3]
-			questbarColor := PixelGetColor(windowX+QuestBarInset+10, windowY+QuestBarSize*(PolarBear[PolarQuest][A_Index][1]-1)+PolarStart[3]+QuestBarGapSize+5)
-			if((questbarColor=0xF46C55) || (questbarColor=0x6EFF60)) {
-				PolarQuestComplete:=0
-				completeness:="Incomplete"
-				if(action="kill"){
-					Quest%where%:=1
-				}
-				else if (action="collect" && QuestGatherField="none") {
-					QuestGatherField:=where
-					QuestGatherFieldSlot:=PolarBear[PolarQuest][A_Index][1]
-				}
-			}
-			;border color, white (titlebar), black (text)
-			else if((questbarColor!=0x96C3DE) && (questbarColor!=0xE5F0F7) && (questbarColor!=0x1B2A35)) {
-				completeness:="Complete"
-				if(action="kill"){
-					Quest%where%:=0
-				}
-			} else {
-				completeness:="Unknown"
-			}
-			if(A_Index=1)
-				polarProgress:=(PolarQuest . newline . action . " " . (where = "None" ? "Any" : where) . ": " . completeness)
-			else
-				polarProgress:=(polarProgress . newline . action . " " . (where = "None" ? "Any" : where) . ": " . completeness)
-		}
-		IniWrite polarProgress, "settings\nm_config.ini", "Quests", "PolarQuestProgress"
-		MainGui["PolarQuestProgress"].Text := StrReplace(polarProgress, "|", "`n")
-		if(QuestLadybugs=0 && QuestRhinoBeetles=0 && QuestSpider=0 && QuestMantis=0 && QuestScorpions=0 && QuestWerewolf=0 && QuestGatherField="None"){
-			PolarQuestComplete:=1
-		}
-	}
-}
-nm_PolarQuest(){
-	global PolarQuestCheck, PolarQuest, PolarQuestComplete, QuestGatherField, QuestLadybugs, QuestRhinoBeetles, QuestSpider, QuestMantis, QuestScorpions, QuestWerewolf, LastBugrunLadybugs, LastBugrunRhinoBeetles, LastBugrunSpider, LastBugrunMantis, LastBugrunScorpions, LastBugrunWerewolf, MonsterRespawnTime, RotateQuest, TotalQuestsComplete, SessionQuestsComplete
-	if(!PolarQuestCheck)
-		return
-	nm_setShiftLock(0)
-	RotateQuest:="Polar"
-	nm_PolarQuestProg()
-	if(PolarQuestComplete = 1) {
-		nm_updateAction("Quest")
-		nm_gotoQuestgiver("Polar")
-		nm_PolarQuestProg()
-		if(!PolarQuestComplete){
-			nm_setStatus("Starting", "Polar Quest: " . PolarQuest)
-			TotalQuestsComplete:=TotalQuestsComplete+1
-			SessionQuestsComplete:=SessionQuestsComplete+1
-			PostSubmacroMessage("StatMonitor", 0x5555, 5, 1)
-			IniWrite TotalQuestsComplete, "settings\nm_config.ini", "Status", "TotalQuestsComplete"
-			IniWrite SessionQuestsComplete, "settings\nm_config.ini", "Status", "SessionQuestsComplete"
-		}
-	}
-	;do quest stuff
-	if(PolarQuestComplete != 1) {
-		if ((QuestLadybugs && (nowUnix()-LastBugrunLadybugs)>floor(330*(1-(MonsterRespawnTime?MonsterRespawnTime:0)*0.01))) || (QuestRhinoBeetles && (nowUnix()-LastBugrunRhinoBeetles)>floor(330*(1-(MonsterRespawnTime?MonsterRespawnTime:0)*0.01))) || (QuestSpider && (nowUnix()-LastBugrunSpider)>floor(1830*(1-(MonsterRespawnTime?MonsterRespawnTime:0)*0.01))) || (QuestMantis && (nowUnix()-LastBugrunMantis)>floor(1230*(1-(MonsterRespawnTime?MonsterRespawnTime:0)*0.01))) || (QuestScorpions && (nowUnix()-LastBugrunScorpions)>floor(1230*(1-(MonsterRespawnTime?MonsterRespawnTime:0)*0.01))) || (QuestWerewolf && (nowUnix()-LastBugrunWerewolf)>floor(3600*(1-(MonsterRespawnTime?MonsterRespawnTime:0)*0.01)))){
-			nm_Bugrun()
-		}
-		if nm_NightInterrupt()
-			return
-		nm_PolarQuestProg()
-		if(PolarQuestComplete) {
-			nm_updateAction("Quest")
-			nm_gotoQuestgiver("Polar")
-			nm_PolarQuestProg()
-			if(!PolarQuestComplete){
-				nm_setStatus("Starting", "Polar Quest: " . PolarQuest)
-				TotalQuestsComplete:=TotalQuestsComplete+1
-				SessionQuestsComplete:=SessionQuestsComplete+1
-				PostSubmacroMessage("StatMonitor", 0x5555, 5, 1)
-				IniWrite TotalQuestsComplete, "settings\nm_config.ini", "Status", "TotalQuestsComplete"
-				IniWrite SessionQuestsComplete, "settings\nm_config.ini", "Status", "SessionQuestsComplete"
-			}
-		}
-	}
-}
-nm_RileyQuestProg(){
-	global RileyQuestCheck, RileyBee, RileyQuest, RileyStart, HiveBees, FieldName1, LastAntPass, LastRedBoost, RileyLadybugs, RileyScorpions, RileyAll
-	global QuestGatherField:="None"
-	global QuestGatherFieldSlot:=0
-	global RileyQuestComplete:=1
-	global RileyQuestProgress
-	global QuestAnt:=0
-	global QuestRedBoost:=0
-	global QuestFeed:="None"
-	global QuestBarSize
-	global QuestBarGapSize
-	global QuestBarInset
-	global state
-	global LastBugrunLadybugs, MonsterRespawnTime, LastBugrunScorpions, bitmaps
-	if(!RileyQuestCheck)
-		return
-	nm_setShiftLock(0)
-	nm_OpenMenu("questlog")
-
-	hwnd := GetRobloxHWND()
-	offsetY := GetYOffset(hwnd)
-	;search for riley quest
-	Loop 70
-	{
-		Qfound:=nm_imgSearch("riley.png",50,"quest")
-		if (Qfound[1]=0) {
-			if (A_Index > 1)
-				Gdip_DisposeImage(pBMLog)
-			break
-		}
-
-		Qfound:=nm_imgSearch("riley2.png",50,"quest")
-		if (Qfound[1]=0) {
-			if (A_Index > 1)
-				Gdip_DisposeImage(pBMLog)
-			break
-		}
-
-		ActivateRoblox()
-		switch A_Index
-		{
-			case 1:
-			GetRobloxClientPos(hwnd)
-			MouseMove windowX+30, windowY+offsetY+200, 5
-			Loop 50 ; scroll all the way up
-			{
-				MouseMove windowX+30, windowY+offsetY+200, 5
-				sendinput "{WheelUp}"
-				Sleep 50
-			}
-			pBMLog := Gdip_BitmapFromScreen(windowX+30 "|" windowY+offsetY+180 "|30|400")
-
-			default:
-			GetRobloxClientPos(hwnd)
-			MouseMove windowX+30, windowY+offsetY+200, 5
-			sendinput "{WheelDown}"
-			Sleep 500 ; wait for scroll to finish
-			pBMScreen := Gdip_BitmapFromScreen(windowX+30 "|" windowY+offsetY+180 "|30|400")
-			if (Gdip_ImageSearch(pBMScreen, pBMLog, , , , , , 50) = 1) { ; end of quest log
-				Gdip_DisposeImage(pBMLog), Gdip_DisposeImage(pBMScreen)
-				break
-			}
-			Gdip_DisposeImage(pBMLog), pBMLog := Gdip_CloneBitmap(pBMScreen), Gdip_DisposeImage(pBMScreen)
-		}
-	}
-	Sleep 500
-
-	if(Qfound[1]=0){
-		;locate exact bottom of quest title bar coordinates
-		;titlebar = 30 pixels high
-		;quest objective bar spacing = 10 pixels
-		;quest objective bar height = 40 pixels
-		GetRobloxClientPos(hwnd)
-		MouseMove windowX+350, windowY+offsetY+100
-		xi := windowX
-		yi := windowY+Qfound[3]
-		ww := windowX+306
-		wh := windowY+windowHeight
-		fileName:="questbargap.png"
-		if DirExist(A_WorkingDir "\nm_image_assets")
-		{
-			try result := ImageSearch(&FoundX, &FoundY, xi, yi, ww, wh, "*5 " A_WorkingDir "\nm_image_assets\" fileName)
-			catch {
-				nm_setStatus("Error", "Image file " filename " was not found in:`n" A_WorkingDir "\nm_image_assets\" fileName)
-				Sleep 5000
-				ProcessClose DllCall("GetCurrentProcessId")
-			}
-		} else {
-			MsgBox "Folder location cannot be found:`n" A_WorkingDir "\nm_image_assets\"
-		}
-		RileyStart:=(result = 1) ? [0, FoundX-windowX, FoundY-windowY] : [1, 0, 0]
-		;determine Quest name
-		xi := windowX
-		yi := windowY+RileyStart[3]-30
-		ww := windowX+306
-		wh := windowY+RileyStart[3]
-		for key, value in RileyBee {
-			filename:=(key . ".png")
-			try
-				result := ImageSearch(&FoundX, &FoundY, xi, yi, ww, wh, "*100 nm_image_assets\" fileName)
-			catch
-				result := 0
-			if(result = 1) {
-				RileyQuest:=key
-				questSteps:=RileyBee[key].Length
-				;make sure full quest is visible
-				loop 5 {
-					found:=0
-					NextY:=windowY+RileyStart[3]
-					loop questSteps {
-						try
-							result := ImageSearch(&FoundX, &FoundY, windowX+QuestBarInset, NextY, windowX+QuestBarInset+300, NextY+QuestBarGapSize, "*5 nm_image_assets\questbargap.png")
-						catch
-							result := 0
-						if(result = 1) {
-							NextY:=NextY+QuestBarSize
-							found:=found+1
-						} else {
-							break
-						}
-					}
-					if(found<questSteps) {
-						MouseMove windowX+30, windowY+offsetY+225
-						Sleep 50
-						Send "{WheelDown 1}"
-						Sleep 50
-						RileyStart[3]-=150
-						Sleep 500
-					} else {
-						break 2
-					}
-				}
-				break
-			}
-		}
-		;Update Riley quest progress in GUI
-		;also set next steps
-		QuestGatherField:="None"
-		QuestGatherFieldSlot:=0
-		QuestRedAnyField:=0
-		RileyLadybugs:=0
-		RileyScorpions:=0
-		RileyAll:=0
-		newLine:="|"
-		rileyProgress:=""
-		num:=RileyBee[RileyQuest].Length
-		loop num {
-			action:=RileyBee[RileyQuest][A_Index][2]
-			where:=RileyBee[RileyQuest][A_Index][3]
-			questbarColor := PixelGetColor(windowX+QuestBarInset+10, windowY+QuestBarSize*(RileyBee[RileyQuest][A_Index][1]-1)+RileyStart[3]+QuestBarGapSize+5)
-			if((questbarColor=0xF46C55) || (questbarColor=0x6EFF60)) {
-				RileyQuestComplete:=0
-				completeness:="Incomplete"
-				if(action="kill"){
-					Riley%where%:=1
-				}
-				else if (action="collect" && QuestGatherField="none") {
-					;red, blue, white, any
-					if(where="red"){
-						if(HiveBees>=35){
-							where:="Pepper"
-						} else if(HiveBees>=15){
-							where:="Rose"
-						} else if (HiveBees>=5) {
-							where:="Strawberry"
-						} else {
-							where:="Mushroom"
-						}
-					} else if (where="blue") {
-						if(HiveBees>=15){
-							where:="Pine Tree"
-						} else if (HiveBees>=5) {
-							where:="Bamboo"
-						} else {
-							where:="Blue Flower"
-						}
-					} else if (where="white") {
-						if (HiveBees>=10) {
-							where:="Pineapple"
-						} else if (HiveBees>=5) {
-							where:="Spider"
-						} else {
-							where:="Sunflower"
-						}
-					} else if (where="any") {
-						;where:=FieldName1
-						where:="None"
-						QuestRedAnyField:=1
-					}
-					QuestGatherField:=where
-					QuestGatherFieldSlot:=RileyBee[RileyQuest][A_Index][1]
-				}
-				else if(action="get"){ ;Ant, RedBoost
-					if(where="ant") {
-						QuestAnt:=1
-					}
-					else if(where="RedBoost"){
-						QuestRedBoost:=1
-					}
-				}
-				else if(action="feed"){ ;Strawberries
-					QuestFeed:=where
-				}
-			}
-			;border color, white (titlebar), black (text)
-			else if((questbarColor!=0x96C3DE) && (questbarColor!=0xE5F0F7) && (questbarColor!=0x1B2A35)) {
-				completeness:="Complete"
-			} else {
-				completeness:="Unknown"
-			}
-			if(A_Index=1)
-				rileyProgress:=(RileyQuest . newline . action . " " . (where = "None" ? "Any" : where) . ": " . completeness)
-			else
-				rileyProgress:=(rileyProgress . newline . action . " " . (where = "None" ? "Any" : where) . ": " . completeness)
-		}
-		IniWrite rileyProgress, "settings\nm_config.ini", "Quests", "RileyQuestProgress"
-		MainGui["RileyQuestProgress"].Text := StrReplace(rileyProgress, "|", "`n")
-		if(RileyLadybugs=0 && RileyScorpions=0 && RileyAll=0 && QuestGatherField="None" && QuestAnt=0 && QuestRedBoost=0 && QuestFeed="None" && QuestRedAnyField=0){
-			RileyQuestComplete:=1
-		} else { ;check if all doable things are done and everything else is on cooldown
-			if(QuestGatherField!="None" || (QuestAnt && (nowUnix()-LastAntPass)<7200) || (RileyLadybugs && (nowUnix()-LastBugrunLadybugs)<floor(330*(1-(MonsterRespawnTime?MonsterRespawnTime:0)*0.01))) || (RileyScorpions && (nowUnix()-LastBugrunScorpions)<floor(1230*(1-(MonsterRespawnTime?MonsterRespawnTime:0)*0.01)))) { ;there is at least one thing no longer on cooldown
-				RileyQuestComplete:=0
-			} else {
-				RileyQuestComplete:=2
-			}
-		}
-	}
-}
-nm_RileyQuest(){
-	global RileyQuestCheck, RileyQuestComplete, RileyQuest, RotateQuest, QuestGatherField, QuestAnt, QuestRedBoost, QuestFeed, LastBugrunLadybugs, LastBugrunRhinoBeetles, LastBugrunSpider, LastBugrunMantis, LastBugrunScorpions, LastBugrunWerewolf, MonsterRespawnTime, RileyLadybugs, RileyScorpions, TotalQuestsComplete, SessionQuestsComplete
-	if(!RileyQuestCheck)
-		return
-	RotateQuest:="Riley"
-	nm_RileyQuestProg()
-	if(RileyQuestComplete=1) {
-		nm_updateAction("Quest")
-		nm_gotoQuestgiver("Riley")
-		nm_RileyQuestProg()
-		if(RileyQuestComplete!=1){
-			nm_setStatus("Starting", "Riley Quest: " . RileyQuest)
-			TotalQuestsComplete:=TotalQuestsComplete+1
-			SessionQuestsComplete:=SessionQuestsComplete+1
-			PostSubmacroMessage("StatMonitor", 0x5555, 5, 1)
-			IniWrite TotalQuestsComplete, "settings\nm_config.ini", "Status", "TotalQuestsComplete"
-			IniWrite SessionQuestsComplete, "settings\nm_config.ini", "Status", "SessionQuestsComplete"
-		}
-	}
-	if(RileyQuestComplete!=1){
-		if(QuestFeed!="none") {
-			nm_updateAction("Quest")
-			nm_feed(QuestFeed)
-		}
-		if(QuestAnt)
-			nm_Collect()
-		if(QuestRedBoost)
-			nm_ToAnyBooster()
-		if((RileyLadybugs && (nowUnix()-LastBugrunLadybugs)>floor(330*(1-(MonsterRespawnTime?MonsterRespawnTime:0)*0.01))) || (RileyScorpions && (nowUnix()-LastBugrunScorpions)>floor(1230*(1-(MonsterRespawnTime?MonsterRespawnTime:0)*0.01)))) {
-			nm_Bugrun()
-		}
-		if nm_NightInterrupt()
-			return
-		nm_RileyQuestProg()
-		if(RileyQuestComplete=1) {
-			nm_gotoQuestgiver("Riley")
-			nm_RileyQuestProg()
-			if(!RileyQuestComplete){
-				nm_setStatus("Starting", "Riley Quest: " . RileyQuest)
-				TotalQuestsComplete:=TotalQuestsComplete+1
-				SessionQuestsComplete:=SessionQuestsComplete+1
-				PostSubmacroMessage("StatMonitor", 0x5555, 5, 1)
-				IniWrite TotalQuestsComplete, "settings\nm_config.ini", "Status", "TotalQuestsComplete"
-				IniWrite SessionQuestsComplete, "settings\nm_config.ini", "Status", "SessionQuestsComplete"
-			}
-		}
-	}
-}
-nm_BuckoQuestProg(){
-	global BuckoQuestCheck, BuckoBee, BuckoQuest, BuckoStart, HiveBees, FieldName1, LastAntPass, LastBlueBoost, BuckoRhinoBeetles, BuckoMantis
-	global QuestGatherField:="None"
-	global QuestGatherFieldSlot:=0
-	global BuckoQuestComplete:=1
-	global BuckoQuestProgress
-	global QuestAnt:=0
-	global QuestBlueBoost:=0
-	global QuestFeed:="None"
-	global QuestBarSize
-	global QuestBarGapSize
-	global QuestBarInset
-	global state
-	global MonsterRespawnTime, LastBugrunRhinoBeetles, LastBugrunMantis, bitmaps
-	if(!BuckoQuestCheck)
-		return
-	nm_setShiftLock(0)
-	nm_OpenMenu("questlog")
-
-	hwnd := GetRobloxHWND()
-	offsetY := GetYOffset(hwnd)
-	;search for bucko quest
-	Loop 70
-	{
-		Qfound:=nm_imgSearch("bucko.png",50,"quest")
-		if (Qfound[1]=0) {
-			if (A_Index > 1)
-				Gdip_DisposeImage(pBMLog)
-			break
-		}
-
-		Qfound:=nm_imgSearch("bucko2.png",50,"quest")
-		if (Qfound[1]=0) {
-			if (A_Index > 1)
-				Gdip_DisposeImage(pBMLog)
-			break
-		}
-
-		ActivateRoblox()
-		switch A_Index
-		{
-			case 1:
-			GetRobloxClientPos(hwnd)
-			MouseMove windowX+30, windowY+offsetY+200, 5
-			Loop 50 ; scroll all the way up
-			{
-				MouseMove windowX+30, windowY+offsetY+200, 5
-				sendinput "{WheelUp}"
-				Sleep 50
-			}
-			pBMLog := Gdip_BitmapFromScreen(windowX+30 "|" windowY+offsetY+180 "|30|400")
-
-			default:
-			GetRobloxClientPos(hwnd)
-			MouseMove windowX+30, windowY+offsetY+200, 5
-			sendinput "{WheelDown}"
-			Sleep 500 ; wait for scroll to finish
-			pBMScreen := Gdip_BitmapFromScreen(windowX+30 "|" windowY+offsetY+180 "|30|400")
-			if (Gdip_ImageSearch(pBMScreen, pBMLog, , , , , , 50) = 1) { ; end of quest log
-				Gdip_DisposeImage(pBMLog), Gdip_DisposeImage(pBMScreen)
-				break
-			}
-			Gdip_DisposeImage(pBMLog), pBMLog := Gdip_CloneBitmap(pBMScreen), Gdip_DisposeImage(pBMScreen)
-		}
-	}
-	Sleep 500
-
-	if(Qfound[1]=0){
-		;locate exact bottom of quest title bar coordinates
-		;titlebar = 30 pixels high
-		;quest objective bar spacing = 10 pixels
-		;quest objective bar height = 40 pixels
-		GetRobloxClientPos(hwnd)
-		MouseMove windowX+350, windowY+offsetY+100
-		xi := windowX
-		yi := windowY+Qfound[3]
-		ww := windowX+306
-		wh := windowY+windowHeight
-		fileName:="questbargap.png"
-		if DirExist(A_WorkingDir "\nm_image_assets")
-		{
-			try result := ImageSearch(&FoundX, &FoundY, xi, yi, ww, wh, "*5 " A_WorkingDir "\nm_image_assets\" fileName)
-			catch {
-				nm_setStatus("Error", "Image file " filename " was not found in:`n" A_WorkingDir "\nm_image_assets\" fileName)
-				Sleep 5000
-				ProcessClose DllCall("GetCurrentProcessId")
-			}
-		} else {
-			MsgBox "Folder location cannot be found:`n" A_WorkingDir "\nm_image_assets\"
-		}
-		BuckoStart:=(result = 1) ? [0, FoundX-windowX, FoundY-windowY] : [1, 0, 0]
-		;determine Quest name
-		xi := windowX
-		yi := windowY+BuckoStart[3]-30
-		ww := windowX+306
-		wh := windowY+BuckoStart[3]
-		for key, value in BuckoBee {
-			filename:=(key . ".png")
-			try
-				result := ImageSearch(&FoundX, &FoundY, xi, yi, ww, wh, "*100 nm_image_assets\" fileName)
-			catch
-				result := 0
-			if(result = 1) {
-				BuckoQuest:=key
-				questSteps:=BuckoBee[key].Length
-				;make sure full quest is visible
-				loop 5 {
-					found:=0
-					NextY:=windowY+BuckoStart[3]
-					loop questSteps {
-						try
-							result := ImageSearch(&FoundX, &FoundY, windowX+QuestBarInset, NextY, windowX+QuestBarInset+300, NextY+QuestBarGapSize, "*5 nm_image_assets\questbargap.png")
-						catch
-							result := 0
-						if(result = 1) {
-							NextY:=NextY+QuestBarSize
-							found:=found+1
-						} else {
-							break
-						}
-					}
-					if(found<questSteps) {
-						MouseMove windowX+30, windowY+offsetY+225
-						Sleep 50
-						Send "{WheelDown 1}"
-						Sleep 50
-						BuckoStart[3]-=150
-						Sleep 500
-					} else {
-						break 2
-					}
-				}
-				break
-			}
-		}
-		;Update Bucko quest progress in GUI
-		;also set next steps
-		BuckoRhinoBeetles:=0
-		BuckoMantis:=0
-		QuestGatherField:="None"
-		QuestGatherFieldSlot:=0
-		QuestBlueAnyField:=0
-		QuestAnt:=0
-		newLine:="|"
-		buckoProgress:=""
-		num:=BuckoBee[BuckoQuest].Length
-		loop num {
-			action:=BuckoBee[BuckoQuest][A_Index][2]
-			where:=BuckoBee[BuckoQuest][A_Index][3]
-			questbarColor := PixelGetColor(windowX+QuestBarInset+10, windowY+QuestBarSize*(BuckoBee[BuckoQuest][A_Index][1]-1)+BuckoStart[3]+QuestBarGapSize+5)
-			if((questbarColor=0xF46C55) || (questbarColor=0x6EFF60)) {
-				BuckoQuestComplete:=0
-				completeness:="Incomplete"
-				if(action="kill"){
-					Bucko%where%:=1
-				}
-				else if (action="collect" && QuestGatherField="none") {
-					;red, blue, white, any
-					if(where="red"){
-						if(HiveBees>=35){
-							where:="Pepper"
-						} else if(HiveBees>=15){
-							where:="Rose"
-						} else if (HiveBees>=5) {
-							where:="Strawberry"
-						} else {
-							where:="Mushroom"
-						}
-					} else if (where="blue") {
-						if(HiveBees>=15){
-							where:="Pine Tree"
-						} else if (HiveBees>=5) {
-							where:="Bamboo"
-						} else {
-							where:="Blue Flower"
-						}
-					} else if (where="white") {
-						if (HiveBees>=10) {
-							where:="Pineapple"
-						} else if (HiveBees>=5) {
-							where:="Spider"
-						} else {
-							where:="Sunflower"
-						}
-					} else if (where="any") {
-						;where:=FieldName1
-						where:="None"
-						QuestBlueAnyField:=1
-					}
-					QuestGatherField:=where
-					QuestGatherFieldSlot:=BuckoBee[BuckoQuest][A_Index][1]
-				}
-				else if(action="get"){ ;Ant, BlueBoost
-					if(where="ant") {
-						QuestAnt:=1
-					}
-					else if(where="BlueBoost"){
-						QuestBlueBoost:=1
-					}
-				}
-				else if(action="feed"){ ;Blueberries
-					QuestFeed:=where
-				}
-			}
-			;border color, white (titlebar), black (text)
-			else if((questbarColor!=0x96C3DE) && (questbarColor!=0xE5F0F7) && (questbarColor!=0x1B2A35)) {
-				completeness:="Complete"
-			} else {
-				completeness:="Unknown"
-			}
-			if(A_Index=1)
-				buckoProgress:=(BuckoQuest . newline . action . " " . (where = "None" ? "Any" : where) . ": " . completeness)
-			else
-				buckoProgress:=(buckoProgress . newline . action . " " . (where = "None" ? "Any" : where) . ": " . completeness)
-		}
-		IniWrite buckoProgress, "settings\nm_config.ini", "Quests", "BuckoQuestProgress"
-		MainGui["BuckoQuestProgress"].Text := StrReplace(buckoProgress, "|", "`n")
-		if(BuckoRhinoBeetles=0 && BuckoMantis=0 && QuestGatherField="None" && QuestAnt=0 && QuestBlueBoost=0 && QuestFeed="None" && QuestBlueAnyField=0) {
-				BuckoQuestComplete:=1
-			} else { ;check if all doable things are done and everything else is on cooldown
-				if(QuestGatherField!="None" || (QuestAnt && (nowUnix()-LastAntPass)<7200) || (BuckoRhinoBeetles && (nowUnix()-LastBugrunRhinoBeetles)<floor(330*(1-(MonsterRespawnTime?MonsterRespawnTime:0)*0.01))) || (BuckoMantis && (nowUnix()-LastBugrunMantis)<floor(1230*(1-(MonsterRespawnTime?MonsterRespawnTime:0)*0.01)))) { ;there is at least one thing no longer on cooldown
-					BuckoQuestComplete:=0
-				} else {
-					BuckoQuestComplete:=2
-				}
-			}
-	}
-}
-nm_BuckoQuest(){
-	global BuckoQuestCheck, BuckoQuestComplete, BuckoQuest, RotateQuest, QuestGatherField, QuestAnt, QuestBlueBoost, QuestFeed, LastBugrunLadybugs, LastBugrunRhinoBeetles, LastBugrunSpider, LastBugrunMantis, LastBugrunScorpions, LastBugrunWerewolf, MonsterRespawnTime, BuckoRhinoBeetles, BuckoMantis, TotalQuestsComplete, SessionQuestsComplete
-	if(!BuckoQuestCheck)
-		return
-	RotateQuest:="Bucko"
-	nm_BuckoQuestProg()
-	if(BuckoQuestComplete=1) {
-		nm_updateAction("Quest")
-		nm_gotoQuestgiver("Bucko")
-		nm_BuckoQuestProg()
-		if(BuckoQuestComplete!=1){
-			nm_setStatus("Starting", "Bucko Quest: " . BuckoQuest)
-			TotalQuestsComplete:=TotalQuestsComplete+1
-			SessionQuestsComplete:=SessionQuestsComplete+1
-			PostSubmacroMessage("StatMonitor", 0x5555, 5, 1)
-			IniWrite TotalQuestsComplete, "settings\nm_config.ini", "Status", "TotalQuestsComplete"
-			IniWrite SessionQuestsComplete, "settings\nm_config.ini", "Status", "SessionQuestsComplete"
-		}
-	}
-	if(BuckoQuestComplete!=1){
-		if(QuestFeed!="none") {
-			nm_updateAction("Quest")
-			nm_feed(QuestFeed)
-		}
-		if(QuestAnt)
-			nm_Collect()
-		if(QuestBlueBoost)
-			nm_ToAnyBooster()
-		if((BuckoRhinoBeetles && (nowUnix()-LastBugrunRhinoBeetles)>floor(330*(1-(MonsterRespawnTime?MonsterRespawnTime:0)*0.01))) || (BuckoMantis && (nowUnix()-LastBugrunMantis)>floor(1230*(1-(MonsterRespawnTime?MonsterRespawnTime:0)*0.01)))) {
-			nm_Bugrun()
-		}
-		if nm_NightInterrupt()
-			return
-		nm_BuckoQuestProg()
-		if(BuckoQuestComplete=1) {
-			nm_gotoQuestgiver("Bucko")
-			nm_BuckoQuestProg()
-			if(!BuckoQuestComplete){
-				nm_setStatus("Starting", "Bucko Quest: " . BuckoQuest)
-				TotalQuestsComplete:=TotalQuestsComplete+1
-				SessionQuestsComplete:=SessionQuestsComplete+1
-				PostSubmacroMessage("StatMonitor", 0x5555, 5, 1)
-				IniWrite TotalQuestsComplete, "settings\nm_config.ini", "Status", "TotalQuestsComplete"
-				IniWrite SessionQuestsComplete, "settings\nm_config.ini", "Status", "SessionQuestsComplete"
-			}
-		}
-	}
-}
-nm_BlackQuestProg(){
-	global BlackQuestCheck, BlackBear, BlackQuest, BlackStart, HiveBees, FieldName1
-	global QuestGatherField:="None"
-	global QuestGatherFieldSlot:=0
-	global BlackQuestComplete:=1
-	global BlackQuestProgress
-	global QuestBarSize
-	global QuestBarGapSize
-	global QuestBarInset
-	global state, bitmaps
-	if(!BlackQuestCheck)
-		return
-	nm_setShiftLock(0)
-	nm_OpenMenu("questlog")
-
-	hwnd := GetRobloxHWND()
-	offsetY := GetYOffset(hwnd)
-	;search for black quest
-	Loop 70
-	{
-		Qfound:=nm_imgSearch("black_bear.png",50,"quest")
-		if (Qfound[1]=0) {
-			if (A_Index > 1)
-				Gdip_DisposeImage(pBMLog)
-			break
-		}
-
-		Qfound:=nm_imgSearch("black_bear2.png",50,"quest")
-		if (Qfound[1]=0) {
-			if (A_Index > 1)
-				Gdip_DisposeImage(pBMLog)
-			break
-		}
-
-		Qfound:=nm_imgSearch("black_bear3.png",50,"quest")
-		if (Qfound[1]=0) {
-			if (A_Index > 1)
-				Gdip_DisposeImage(pBMLog)
-			break
-		}
-
-		Qfound:=nm_imgSearch("black_bear4.png",50,"quest")
-		if (Qfound[1]=0) {
-			if (A_Index > 1)
-				Gdip_DisposeImage(pBMLog)
-			break
-		}
-
-		Qfound:=nm_imgSearch("black_bear5.png",50,"quest")
-		if (Qfound[1]=0) {
-			if (A_Index > 1)
-				Gdip_DisposeImage(pBMLog)
-			break
-		}
-
-		Qfound:=nm_imgSearch("black_bear6.png",50,"quest")
-		if (Qfound[1]=0) {
-			if (A_Index > 1)
-				Gdip_DisposeImage(pBMLog)
-			break
-		}
-
-		ActivateRoblox()
-		switch A_Index
-		{
-			case 1:
-			GetRobloxClientPos(hwnd)
-			MouseMove windowX+30, windowY+offsetY+200, 5
-			Loop 50 ; scroll all the way up
-			{
-				MouseMove windowX+30, windowY+offsetY+200, 5
-				sendinput "{WheelUp}"
-				Sleep 50
-			}
-			pBMLog := Gdip_BitmapFromScreen(windowX+30 "|" windowY+offsetY+180 "|30|400")
-
-			default:
-			GetRobloxClientPos(hwnd)
-			MouseMove windowX+30, windowY+offsetY+200, 5
-			sendinput "{WheelDown}"
-			Sleep 500 ; wait for scroll to finish
-			pBMScreen := Gdip_BitmapFromScreen(windowX+30 "|" windowY+offsetY+180 "|30|400")
-			if (Gdip_ImageSearch(pBMScreen, pBMLog, , , , , , 50) = 1) { ; end of quest log
-				Gdip_DisposeImage(pBMLog), Gdip_DisposeImage(pBMScreen)
-				break
-			}
-			Gdip_DisposeImage(pBMLog), pBMLog := Gdip_CloneBitmap(pBMScreen), Gdip_DisposeImage(pBMScreen)
-		}
-	}
-	Sleep 500
-
-	if(Qfound[1]=0){
-		;locate exact bottom of quest title bar coordinates
-		;titlebar = 30 pixels high
-		;quest objective bar spacing = 10 pixels
-		;quest objective bar height = 40 pixels
-		GetRobloxClientPos(hwnd)
-		MouseMove windowX+350, windowY+offsetY+100
-		xi := windowX
-		yi := windowY+Qfound[3]
-		ww := windowX+306
-		wh := windowY+windowHeight
-		fileName:="questbargap.png"
-		if DirExist(A_WorkingDir "\nm_image_assets")
-		{
-			try result := ImageSearch(&FoundX, &FoundY, xi, yi, ww, wh, "*5 " A_WorkingDir "\nm_image_assets\" fileName)
-			catch {
-				nm_setStatus("Error", "Image file " filename " was not found in:`n" A_WorkingDir "\nm_image_assets\" fileName)
-				Sleep 5000
-				ProcessClose DllCall("GetCurrentProcessId")
-			}
-		} else {
-			MsgBox "Folder location cannot be found:`n" A_WorkingDir "\nm_image_assets\"
-		}
-		BlackStart:=(result = 1) ? [0, FoundX-windowX, FoundY-windowY] : [1, 0, 0]
-		;determine Quest name
-		xi := windowX
-		yi := windowY+BlackStart[3]-30
-		ww := windowX+306
-		wh := windowY+BlackStart[3]
-		for key, value in BlackBear {
-			filename:=(key . ".png")
-			try
-				result := ImageSearch(&FoundX, &FoundY, xi, yi, ww, wh, "*100 nm_image_assets\" fileName)
-			catch
-				result := 0
-			if(result = 1) {
-				BlackQuest:=key
-				questSteps:=BlackBear[key].Length
-				;make sure full quest is visible
-				loop 5 {
-					found:=0
-					NextY:=windowY+BlackStart[3]
-					loop questSteps {
-						try
-							result := ImageSearch(&FoundX, &FoundY, windowX+QuestBarInset, NextY, windowX+QuestBarInset+300, NextY+QuestBarGapSize, "*5 nm_image_assets\questbargap.png")
-						catch
-							result := 0
-						if(result = 1) {
-							NextY:=NextY+QuestBarSize
-							found:=found+1
-						} else {
-							break
-						}
-					}
-					if(found<questSteps) {
-						MouseMove windowX+30, windowY+offsetY+225
-						Sleep 50
-						Send "{WheelDown 1}"
-						Sleep 50
-						BlackStart[3]-=150
-						Sleep 500
-					} else {
-						break 2
-					}
-				}
-				Break
-			}
-		}
-		;Update Black quest progress in GUI
-		;also set next steps
-		QuestGatherField:="None"
-		QuestGatherFieldSlot:=0
-		QuestBlackAnyField:=0
-		newLine:="|"
-		blackProgress:=""
-		num:=BlackBear[BlackQuest].Length
-		loop num {
-			action:=BlackBear[BlackQuest][A_Index][2]
-			where:=BlackBear[BlackQuest][A_Index][3]
-			questbarColor := PixelGetColor(windowX+QuestBarInset+10, windowY+QuestBarSize*(BlackBear[BlackQuest][A_Index][1]-1)+BlackStart[3]+QuestBarGapSize+5)
-			if((questbarColor=0xF46C55) || (questbarColor=0x6EFF60)) {
-				BlackQuestComplete:=0
-				completeness:="Incomplete"
-				;red, blue, white, any
-				if(where="red"){
-					if(HiveBees>=35){
-						where:="Pepper"
-					} else if(HiveBees>=15){
-						where:="Rose"
-					} else if (HiveBees>=5) {
-						where:="Strawberry"
-					} else {
-						where:="Mushroom"
-					}
-				} else if (where="blue") {
-					if(HiveBees>=15){
-						where:="Pine Tree"
-					} else if (HiveBees>=5) {
-						where:="Bamboo"
-					} else {
-						where:="Blue Flower"
-					}
-				} else if (where="white") {
-					if (HiveBees>=10) {
-						where:="Pineapple"
-					} else if (HiveBees>=5) {
-						where:="Spider"
-					} else {
-						where:="Sunflower"
-					}
-				} else if (where="any") {
-					;where:=FieldName1
-					where:="None"
-					QuestBlackAnyField:=1
-				}
-				if(QuestGatherField="None") {
-					QuestGatherField:=where
-					QuestGatherFieldSlot:=BlackBear[BlackQuest][A_Index][1]
-				}
-			}
-			;border color, white (titlebar), black (text)
-			else if((questbarColor!=0x96C3DE) && (questbarColor!=0xE5F0F7) && (questbarColor!=0x1B2A35)) {
-				completeness:="Complete"
-				if(action="kill"){
-					Quest%where%:=0
-				}
-			} else {
-				completeness:="Unknown"
-			}
-			if(A_Index=1)
-				blackProgress:=(BlackQuest . newline . action . " " . (where = "None" ? "Any" : where) . ": " . completeness)
-			else
-				blackProgress:=(blackProgress . newline . action . " " . (where = "None" ? "Any" : where) . ": " . completeness)
-		}
-		IniWrite blackProgress, "settings\nm_config.ini", "Quests", "BlackQuestProgress"
-		MainGui["BlackQuestProgress"].Text := StrReplace(blackProgress, "|", "`n")
-		if(QuestGatherField="None" && QuestBlackAnyField=0) {
-			BlackQuestComplete:=1
-		}
-	}
-}
-nm_BlackQuest(){
-	global BlackQuestCheck, BlackQuestComplete, BlackQuest, LastBlackQuest, RotateQuest, QuestGatherField, TotalQuestsComplete, SessionQuestsComplete
-	if(!BlackQuestCheck)
-		return
-	RotateQuest:="Black"
-	nm_BlackQuestProg()
-	if(BlackQuestComplete && (nowUnix()-LastBlackQuest)>3600) {
-		nm_updateAction("Quest")
-		nm_gotoQuestgiver("Black")
-		nm_BlackQuestProg()
-		if(!BlackQuestComplete){
-			nm_setStatus("Starting", "Black Bear Quest: " . BlackQuest)
-			TotalQuestsComplete:=TotalQuestsComplete+1
-			SessionQuestsComplete:=SessionQuestsComplete+1
-			PostSubmacroMessage("StatMonitor", 0x5555, 5, 1)
-			IniWrite TotalQuestsComplete, "settings\nm_config.ini", "Status", "TotalQuestsComplete"
-			IniWrite SessionQuestsComplete, "settings\nm_config.ini", "Status", "SessionQuestsComplete"
-		}
-		LastBlackQuest:=nowUnix()
-		IniWrite LastBlackQuest, "settings\nm_config.ini", "Quests", "LastBlackQuest"
-	}
-}
-nm_BrownQuestProg(){
-	global BrownQuestCheck, BrownQuest, BrownStart, HiveBees, FieldName1
-	global QuestGatherField:="None"
-	global QuestGatherFieldSlot:=0
-	global BrownQuestComplete:=1
-	global BrownQuestProgress
-	global QuestBarSize
-	global QuestBarGapSize
-	global QuestBarInset
-	global state, bitmaps
-	if(!BrownQuestCheck)
-		return
-	nm_setShiftLock(0)
-	nm_OpenMenu("questlog")
-
-	hwnd := GetRobloxHWND()
-	offsetY := GetYOffset(hwnd)
-	;2 scrolls
-	Loop 3 {
-		;search for brown quest
-		; if possible, move quest to top half of screen, to ensure quest tasks not cut off
-		aim := ["questbrown", "quest"]
-		loop aim.Length 
-		{
-			i := A_Index
-			Loop 70
-			{
-				n := A_Index				
-				loop 5 
-				{
-					Qfound:=nm_imgSearch("brown_bear" A_Index ".png",50,aim[i])
-					if (Qfound[1]=0) {
-						if (n > 1)
-							Gdip_DisposeImage(pBMLog)
-						break 3
-					}
-				}
-
-				ActivateRoblox()
-				switch A_Index
-				{
-					case 1:
-					GetRobloxClientPos(hwnd)
-					MouseMove windowX+30, windowY+offsetY+200, 5
-					Loop 50 ; scroll all the way up
-					{
-						MouseMove windowX+30, windowY+offsetY+200, 5
-						sendinput "{WheelUp}"
-						Sleep 50
-					}
-					pBMLog := Gdip_BitmapFromScreen(windowX+30 "|" windowY+offsetY+180 "|30|400")
-
-					default:
-					GetRobloxClientPos(hwnd)
-					MouseMove windowX+30, windowY+offsetY+200, 5
-					sendinput "{WheelDown}"
-					Sleep 500 ; wait for scroll to finish
-					pBMScreen := Gdip_BitmapFromScreen(windowX+30 "|" windowY+offsetY+180 "|30|400")
-					if (Gdip_ImageSearch(pBMScreen, pBMLog, , , , , , 50) = 1) { ; end of quest log
-						Gdip_DisposeImage(pBMLog), Gdip_DisposeImage(pBMScreen)
-						if i = 2
-							break 2
-						else
-							continue 2 ; if not detected in top half, search rest
-					}
-					Gdip_DisposeImage(pBMLog), pBMLog := Gdip_CloneBitmap(pBMScreen), Gdip_DisposeImage(pBMScreen)
-				}
-			}
-		}
-		Sleep 500
-
-		if(Qfound[1]=0){
-			;locate exact bottom of quest title bar coordinates
-			;titlebar = 30 pixels high
-			;quest objective bar spacing = 10 pixels
-			;quest objective bar height = 40 pixels
-			GetRobloxClientPos(hwnd)
-			MouseMove windowX+350, windowY+offsetY+100
-			xi := windowX
-			yi := windowY+Qfound[3]
-			ww := windowX+306
-			wh := windowY+windowHeight
-			fileName:="questbargap.png"
-			if DirExist(A_WorkingDir "\nm_image_assets\")
-			{
-				try result := ImageSearch(&FoundX, &FoundY, xi, yi, ww, wh, "*5 " A_WorkingDir "\nm_image_assets\" fileName)
-				catch {
-					nm_setStatus("Error", "Image file " filename " was not found in:`n" A_WorkingDir "\nm_image_assets\" fileName)
-					Sleep 5000
-					ProcessClose DllCall("GetCurrentProcessId")
-				}
-			} else {
-				MsgBox "Folder location cannot be found:`n" A_WorkingDir "\nm_image_assets\"
-			}
-			BrownStart:=(result = 1) ? [0, FoundX-windowX, FoundY-windowY] : [1, 0, 0]
-			;determine Quest objecives
-			static objectiveList := Map("dandelion","Dand", "sunflower","Sunf", "mushroom","Mush", "blueflower","Bluf", "clover","Clove"
-				, "strawberry","Straw", "spider","Spide", "bamboo","Bamb", "pineapple","Pinap", "stump","Stump"
-				, "cactus","Cact", "pumpkin","Pump", "pinetree","Pine"
-				, "rose","Rose", "mountaintop","Mount", "pepper","Pepp", "coconut","Coco"
-				, "redpollen","Red", "bluepollen","Blue", "whitepollen","White")
-			objectives := []
-
-			GetRobloxClientPos(hwnd)
-			while ((objectives.Length < 4) && (A_Index <= 5)) { ; maximum 4 objectives
-				objectivePos := objectives.Length * QuestBarSize, objectiveSize := 0
-				pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY+BrownStart[3]+QuestBarGapSize+objectivePos "|304|" QuestBarSize-QuestBarGapSize)
-
-				if (Gdip_ImageSearch(pBMScreen, bitmaps["questbarinset"], , , , 6, , 5) = 1) {
-					for size in [16,15,14,18,17] { ; in approximate order of probability
-						if (Gdip_ImageSearch(pBMScreen, bitmaps["s" size "collect"], , 6, , , , 30) = 1) {
-							objectiveSize := size
-							break
-						}
-					}
-
-					if (objectiveSize = 0)
-						objectives.Push("unknown")
-					else {
-						for k in objectiveList {
-							for v in objectives ; if objective already exists, cannot be duplicated
-								if (k = v)
-									continue 2
-							if (bitmaps.Has("s" objectiveSize k) && (Gdip_ImageSearch(pBMScreen, bitmaps["s" objectiveSize k], , 6, , , , 30) = 1))
-								objectives.Push(k)
-						}
-					}
-				} else {
-					;//todo: replace this with proper questlog endpoint detection (similar to inventory) to determine if quest is cut off or not, instead of next quest title (which may not exist)
-					if ((Gdip_ImageSearch(pBMScreen, bitmaps["questbartitle"], , , , 6, , 5) = 1) || (Gdip_ImageSearch(pBMScreen, bitmaps["questbartitlebeesmas"], , , , 6, , 5) = 1)) {
-						Gdip_DisposeImage(pBMScreen)
-						break ; end of quest reached confirmed, since there is a quest below
-					}
-
-					;//todo: detect if scrollbar is already at end before scrolling, or how much has scrolled instead of fixed 150. every quest needs this, should be in rewrite
-					Gdip_DisposeImage(pBMScreen)
-					; scroll, but only if the questgiver name is in the lower part of the screen
-					if (yi > (wh - (windowHeight//2))) {
-						MouseMove windowX+30, windowY+offsetY+200, 5
-						Sleep 50
-						sendinput "{WheelDown 1}" ; to allow for tasks not on screen, if applicable
-						Sleep 500 ; wait for scroll to finish
-					}
-					continue 2
-				}
-
-				Gdip_DisposeImage(pBMScreen)
-			}
-			break
-		} else {
-			return
-		}
-	}
-
-	;Update Brown quest progress in GUI
-	;also set next steps
-	QuestGatherField:="None"
-	QuestGatherFieldSlot:=0
-	QuestGatherObjective:=""
-	newLine:="|"
-	brownProgress:=""
-	BrownQuest:=(objectives.Length = 1) ? "Solo" : ""
-	for i,obj in objectives {
-		action:="Collect"
-		; decide field (where)
-		;//todo: make this into a function for use in other quest functions
-		switch obj {
-			case "redpollen":
-			if(HiveBees>=35){
-				where:="Pepper"
-			} else if(HiveBees>=15){
-				where:="Rose"
-			} else if (HiveBees>=5) {
-				where:="Strawberry"
-			} else {
-				where:="Mushroom"
-			}
-
-			case "bluepollen":
-			if(HiveBees>=15){
-				where:="Pine Tree"
-			} else if (HiveBees>=5) {
-				where:="Bamboo"
-			} else {
-				where:="Blue Flower"
-			}
-
-			case "whitepollen":
-			if (HiveBees>=10) {
-				where:="Pineapple"
-			} else if (HiveBees>=5) {
-				where:="Spider"
-			} else {
-				where:="Sunflower"
-			}
-
-			case "blueflower":
-			where:="Blue Flower"
-
-			case "pinetree":
-			where:="Pine Tree"
-
-			case "mountaintop":
-			where:="Mountain Top"
-
-			default:
-			where:=StrTitle(obj) ; title case, capitalise first letter
-		}
-
-		questbarColor := PixelGetColor(windowX+QuestBarInset+10, windowY+QuestBarSize*(i-1)+BrownStart[3]+QuestBarGapSize+5)
-		if((questbarColor=0xF46C55) || (questbarColor=0x6EFF60)) {
-			BrownQuestComplete:=0
-			completeness:="Incomplete"
-			if(QuestGatherField="None" || InStr(QuestGatherObjective, "pollen")) { ; override colour pollen if there is an incomplete field objective
-				QuestGatherField:=where
-				QuestGatherFieldSlot:=i
-				QuestGatherObjective:=obj
-			}
-		}
-		;border color, white (titlebar), black (text)
-		else if((questbarColor!=0x96C3DE) && (questbarColor!=0xE5F0F7) && (questbarColor!=0x1B2A35)) {
-			completeness:="Complete"
-		} else {
-			completeness:="Unknown"
-		}
-		BrownQuest .= "-" . ((obj = "unknown") ? "Unknown" : objectiveList[obj])
-		brownProgress .= newline . action . " " . where . ": " . completeness
-	}
-	brownProgress := (BrownQuest := LTrim(BrownQuest, "-")) . brownProgress
-
-	IniWrite brownProgress, "settings\nm_config.ini", "Quests", "BrownQuestProgress"
-	MainGui["BrownQuestProgress"].Text := StrReplace(brownProgress, "|", "`n")
-	if(QuestGatherField="None") {
-		BrownQuestComplete:=1
-	}
-}
-nm_BrownQuest(){
-	global BrownQuestCheck, BrownQuestComplete, BrownQuest, LastBrownQuest, RotateQuest, QuestGatherField, TotalQuestsComplete, SessionQuestsComplete
-	if(!BrownQuestCheck)
-		return
-	RotateQuest:="Brown"
-	nm_BrownQuestProg()
-	if(BrownQuestComplete && (nowUnix()-LastBrownQuest)>3600) {
-		nm_updateAction("Quest")
-		nm_gotoQuestgiver("Brown")
-		nm_BrownQuestProg()
-		if(!BrownQuestComplete){
-			nm_setStatus("Starting", "Brown Bear Quest: " . BrownQuest)
-			TotalQuestsComplete:=TotalQuestsComplete+1
-			SessionQuestsComplete:=SessionQuestsComplete+1
-			PostSubmacroMessage("StatMonitor", 0x5555, 5, 1)
-			IniWrite TotalQuestsComplete, "settings\nm_config.ini", "Status", "TotalQuestsComplete"
-			IniWrite SessionQuestsComplete, "settings\nm_config.ini", "Status", "SessionQuestsComplete"
-		}
-		LastBrownQuest:=nowUnix()
-		IniWrite LastBrownQuest, "settings\nm_config.ini", "Quests", "LastBrownQuest"
-	}
-}
-nm_Feed(food){
-	global bitmaps
-	nm_setShiftLock(0)
-	nm_Reset(0,0,0,1)
-	nm_setStatus("Feeding", food)
-	;feed
-	nm_InventorySearch(food)
-	hwnd := GetRobloxHWND()
-	offsetY := GetYOffset(hwnd)
-	Loop 10
-	{
-		GetRobloxClientPos(hwnd)
-		pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY+offsetY+150 "|" (54*windowWidth)//100-50 "|" Max(480, windowHeight-offsetY-150))
-
-		if (A_Index = 1)
-		{
-			; wait for red vignette effect to disappear
-			Loop 40
-			{
-				if (Gdip_ImageSearch(pBMScreen, bitmaps["item"], , , , 6, , 2) = 1)
-					break
-				else
-				{
-					if (A_Index = 40)
-					{
-						Gdip_DisposeImage(pBMScreen)
-						nm_setStatus("Missing", food)
-						return 0
-					}
-					else
-					{
-						Sleep 50
-						Gdip_DisposeImage(pBMScreen)
-						pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY+offsetY+150 "|" (54*windowWidth)//100-50 "|" Max(480, windowHeight-offsetY-150))
-					}
-				}
-			}
-		}
-
-		if ((Gdip_ImageSearch(pBMScreen, bitmaps[food], &pos, , , 306, , 10, , 5) != 1) || (Gdip_ImageSearch(pBMScreen, bitmaps["feed"], , (54*windowWidth)//100-300, , , , 2, , 2) = 1)) {
-			Gdip_DisposeImage(pBMScreen)
-			break
-		}
-		Gdip_DisposeImage(pBMScreen)
-
-		MouseClickDrag "Left", windowX+30, windowY+SubStr(pos, InStr(pos, ",")+1)+190, windowX+windowWidth//2, windowY+41*windowHeight//100-10*(A_Index-1), 5
-		Sleep 500
-	}
-	Loop 20 {
-		Sleep 100
-		pBMScreen := Gdip_BitmapFromScreen(windowX+(54*windowWidth)//100-300 "|" windowY+offsetY+(46*windowHeight)//100-59 "|250|100")
-		if (Gdip_ImageSearch(pBMScreen, bitmaps["feed"], &pos, , , , , 2, , 2) = 1) {
-			Gdip_DisposeImage(pBMScreen)
-			MouseMove windowX+(54*windowWidth)//100-300+SubStr(pos, 1, InStr(pos, ",")-1)+140, windowY+offsetY+(46*windowHeight)//100-59+SubStr(pos, InStr(pos, ",")+1)+5 ; Number
-			Sleep 100
-			Click
-			Sleep 100
-			Send "{Text}100"
-			Sleep 1000
-			MouseMove windowX+(54*windowWidth)//100-300+SubStr(pos, 1, InStr(pos, ",")-1), windowY+offsetY+(46*windowHeight)//100-59+SubStr(pos, InStr(pos, ",")+1) ; Feed
-			Sleep 100
-			Click
-			nm_setStatus("Completed", "Feed " food)
-			break
-		} else {
-			Gdip_DisposeImage(pBMScreen)
-			if (A_Index = 20) {
-				MouseMove windowX+(54*windowWidth)//100-300+SubStr(pos, 1, InStr(pos, ",")-1), windowY+offsetY+(46*windowHeight)//100-59+SubStr(pos, InStr(pos, ",")+1)+64 ; Cancel
-				Sleep 100
-				Click
-				nm_setStatus("Failed", "Feed " food)
-			}
-		}
-	}
-	MouseMove windowX+350, windowY+offsetY+100
-	;close inventory
-	nm_OpenMenu()
-}
 nm_bugDeathCheck(){
 	global objective, TotalBugKills, SessionBugKills, LastBugrunLadybugs, LastBugrunRhinoBeetles, LastBugrunSpider, LastBugrunMantis, LastBugrunScorpions, LastBugrunWerewolf, BugDeathCheckLockout, BugrunLadybugsCheck, BugrunRhinoBeetlesCheck, BugrunMantisCheck, BugrunWerewolfCheck
 	if(BugDeathCheckLockout && (nowUnix() - BugDeathCheckLockout)>20)
@@ -20351,10 +19466,32 @@ nm_bugDeathCheck(){
 ; PATH FUNCTIONS
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 nm_createPath(path) => nm_createWalk(path, , nm_PathVars())
-nm_PathVars(){
+nm_PathVars(pattern_only := false, validate := false){
+	static camera :=
+	(
+	'
+	nm_CameraRotation(Dir, count) {
+		Static LR := 0, UD := 0, init := OnExit((*) => send("{" Rot%(LR > 0 ? "Left" : "Right")% " " Mod(Abs(LR), 8) "}{" Rot%(UD > 0 ? "Up" : "Down")% " " Abs(UD) "}"), -1)
+		send "{" Rot%Dir% " " count "}"
+		Switch Dir,0 {
+			Case "Left": LR -= count
+			Case "Right": LR += count
+			Case "Up": UD -= count
+			Case "Down": UD += count
+		}
+	}
+	'
+	)
+	static shared := '#Include "%A_ScriptDir%\lib\BloomVision.ahk"' "`n" camera
+	if validate
+		return "BloomVision() => false`n" camera
+	if pattern_only
+		return shared
+
 	return
 	(
 	'
+	' shared '
 	HiveSlot:=' HiveSlot '
 	MoveMethod:="' MoveMethod '"
 	HiveBees:=' HiveBees '
@@ -20448,7 +19585,7 @@ nm_PathVars(){
 		Loop 10
 		{
 			DetectHiddenWindows 1
-			if WinExist("background.ahk ahk_class AutoHotkey") {
+			if WinExist("Background.ahk ahk_class AutoHotkey") {
 				PostMessage 0x5554, 1, DateDiff(A_NowUTC, "19700101000000", "Seconds")
 			}
 			DetectHiddenWindows 0
@@ -20477,7 +19614,7 @@ nm_PathVars(){
 				pBMScreen := Gdip_BitmapFromScreen(region), s := 0
 				for i, k in bitmaps["hive"] {
 					s := Max(s, Gdip_ImageSearch(pBMScreen, k, , , , , , 4, , , sconf))
-					if (s >= sconf) {						
+					if (s >= sconf) {
 						Gdip_DisposeImage(pBMScreen)
 						success := 1
 						Send "{" RotRight " 4}"
@@ -20528,20 +19665,6 @@ nm_walkFrom(field){
 	KeyWait "F14", "T120 L"
 	nm_endWalk()
 }
-nm_gotoPlanter(location, waitEnd := 1){
-	global HiveConfirmed:=0
-	path := paths["gtp"][StrReplace(location, " ")]
-
-	nm_setShiftLock(0)
-
-	nm_createPath(path)
-	KeyWait "F14", "D T5 L"
-	if WaitEnd
-	{
-		KeyWait "F14", "T120 L"
-		nm_endWalk()
-	}
-}
 nm_gotoCollect(location, waitEnd := 1){
 	global HiveConfirmed:=0
 	path := paths["gtc"][StrReplace(location, " ")]
@@ -20567,1760 +19690,60 @@ nm_gotoBooster(booster){
 	KeyWait "F14", "T120 L"
 	nm_endWalk()
 }
-nm_gotoQuestgiver(giver){
-	path := paths["gtq"][giver]
-	nm_setShiftLock(0)
-	success:=0
-	Loop 2
-	{
-		nm_Reset()
+nm_textPrompt(pBitmap, searchText, &x?, &y?, &ocr_lines?) {
+	global bitmaps, OCREngine
 
-		global HiveConfirmed := 0
+	if !IsInteger(pBitmap) || pBitmap <= 1 || !searchText
+		return false
 
-		nm_setStatus("Traveling", "Questgiver: " giver)
+	needle := bitmaps.Get(searchText, 0)
 
-		nm_createPath(path)
-		KeyWait "F14", "D T5 L"
-		KeyWait "F14", "T120 L"
-		nm_endWalk()
+	if needle && Gdip_ImageSearch(pBitmap, needle, &result, , , , , 2) > 0 {
+		pos := StrSplit(result, ",")
+		if searchText = "Close" {
+			Gdip_GetImageDimensions(needle, &width, &height)
+			x := Integer(pos[1]) + width // 2, y := Integer(pos[2]) + height // 2
+		} else
+			x := Integer(pos[1]) + 30, y := Integer(pos[2]) + 30
+		if !OCREngine || searchText != "Yes" && searchText != "No"
+			return true
 
-		Loop 2
-		{
-			Sleep 500
-			searchRet := nm_imgSearch("e_button.png",30,"high")
-			If (searchRet[1] = 0) {
-				success:=1
-				SendInput "{" SC_E " down}"
-				Sleep 100
-				SendInput "{" SC_E " up}"
-				Sleep 2000
-				hwnd := GetRobloxHWND()
-				offsetY := GetYOffset(hwnd)
-				Loop 500
-				{
-					GetRobloxClientPos(hwnd)
-					pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-50 "|" windowY+2*windowHeight//3 "|100|" windowHeight//3)
-					if (Gdip_ImageSearch(pBMScreen, bitmaps["dialog"], &pos, , , , , 10, , 3) != 1) {
-						Gdip_DisposeImage(pBMScreen)
-						break
-					}
-					Gdip_DisposeImage(pBMScreen)
-					MouseMove windowX+windowWidth//2, windowY+2*windowHeight//3+SubStr(pos, InStr(pos, ",")+1)-15
-					Click
-					Sleep 150
-				}
-				MouseMove windowX+350, windowY+offsetY+100
-			}
+		amulet := false
+		if !IsSet(ocr_lines) || !ocr_lines {
+			ocr_lines := []
+			try ocr_lines := OCREngine.ReadFromGpBitmap(pBitmap).Lines
 		}
+		for line in ocr_lines
+			if RegExMatch(line.Text, "i)^\W*(keep|replace)\b")
+				amulet := true
+		if !amulet
+			return true
+	}
 
-		global QuestGatherField:="None"
-		if(success)
-			return
-	}
-}
-ba_planter(){
-	global planternames
-	global nectarnames
-	global CurrentField
-	global PlanterName1
-	global PlanterName2
-	global PlanterName3
-	global PlanterField1
-	global PlanterField2
-	global PlanterField3
-	global PlanterHarvestTime1
-	global PlanterHarvestTime2
-	global PlanterHarvestTime3
-	global PlanterNectar1
-	global PlanterNectar2
-	global PlanterNectar3
-	global PlanterEstPercent1
-	global PlanterEstPercent2
-	global PlanterEstPercent3
-	global ComfortingFields, MotivatingFields, SatisfyingFields, RefreshingFields, InvigoratingFields
-	global LastComfortingField, LastMotivatingField, LastSatisfyingField, LastRefreshingField, LastInvigoratingField
-	global MaxAllowedPlanters
-	global GotoPlanterField
-	global GatherFieldSipping
-	global LostPlanters
-	global GatherFieldBoostedStart, LastGlitter
-	global PlanterMode
-	global HarvestInterval
-	global HarvestFullGrown
-	global n1priority
-	global n2priority
-	global n3priority
-	global n4priority
-	global n5priority
-	global n1minPercent
-	global n2minPercent
-	global n3minPercent
-	global n4minPercent
-	global n5minPercent
-	global PlasticPlanterCheck
-	global CandyPlanterCheck
-	global BlueClayPlanterCheck
-	global RedClayPlanterCheck
-	global TackyPlanterCheck
-	global PesticidePlanterCheck
-	global HeatTreatedPlanterCheck
-	global HydroponicPlanterCheck
-	global PetalPlanterCheck
-	global PaperPlanterCheck
-	global TicketPlanterCheck
-	global PlanterOfPlentyCheck
-	global BambooFieldCheck
-	global BlueFlowerFieldCheck
-	global CactusFieldCheck
-	global CloverFieldCheck
-	global CoconutFieldCheck
-	global DandelionFieldCheck
-	global MountainTopFieldCheck
-	global MushroomFieldCheck
-	global PepperFieldCheck
-	global PineTreeFieldCheck
-	global PineappleFieldCheck
-	global PumpkinFieldCheck
-	global RoseFieldCheck
-	global SpiderFieldCheck
-	global StrawberryFieldCheck
-	global StumpFieldCheck
-	global SunflowerFieldCheck
-	global PlanterSS1, PlanterSS2, PlanterSS3
-	global MPlanterHold1, MPlanterHold2, MPlanterHold3
-	global MPlanterSmoking1, MPlanterSmoking2, MPlanterSmoking3
-	Loop 3 {
-		;reset manual planter disable auto harvest variables to 0
-		if (PlanterMode = 2) {
-			MPlanterHold%A_Index% := 0
-			IniWrite MPlanterHold%A_Index%, "settings\nm_config.ini", "Planters", "MPlanterHold" A_Index
-			MPlanterSmoking%A_Index% := 0
-			IniWrite MPlanterSmoking%A_Index%, "settings\nm_config.ini", "Planters", "MPlanterSmoking" A_Index
-		}
-	}
-	;skip over planters in this critical timeframe if AFB is active.  It helps avoid the loss of 4x field boost.
-	global AFBrollingDice, AFBuseGlitter, AFBuseBooster, AutoFieldBoostActive, FieldLastBoosted, FieldLastBoostedBy, FieldBoostStacks, AutoFieldBoostRefresh, AFBFieldEnable, AFBDiceEnable, AFBGlitterEnable
-	if(AutoFieldBoostActive && (FieldLastBoostedBy="dice") && (nowUnix()-FieldLastBoosted)>360 && (nowUnix()-FieldLastBoosted)<900) {
-		return
-	}
-	if (PlanterMode != 2)
-		return
-	if (nm_NightInterrupt() || nm_MondoInterrupt() || nm_GatherBoostInterrupt())
-		return
+	if !OCREngine
+		return false
 
-	; if enabled, take any/all planter screenshots before further planter actions
-	If (PlanterSS1 || PlanterSS2 || PlanterSS3)
-		nm_planterSS()
+	if !IsSet(ocr_lines) || !ocr_lines {
+		ocr_lines := []
+		try ocr_lines := OCREngine.ReadFromGpBitmap(pBitmap).Lines
+	}
 
-	nectars:=["n1", "n2", "n3", "n4", "n5"]
-	;get current field nectar
-	currentFieldNectar:="None"
-	for i, val in nectarnames {
-		for j, k in %val%Fields {
-			if(CurrentField=k) {
-				currentFieldNectar:=val
-				break
-			}
-		}
-	}
-	Loop 2 {
-		;re-optimize planters
-		for key, value in nectars {
-			;--- get nectar priority --
-			varstring:=(value . "priority")
-			currentNectar:=%varstring%
-			if (currentNectar!="none") {
-				estimatedNectarPercent:=0
-				Loop 3 { ;3 max positions
-					planterNectar:=PlanterNectar%A_Index%
-					if (PlanterNectar=currentNectar) {
-						estimatedNectarPercent:=estimatedNectarPercent+PlanterEstPercent%A_Index%
-					}
-				}
-				nectarPercent:=ba_GetNectarPercent(currentnectar)
-				;recover planters that are collecting same nectar as currentField AND are not placed in currentField
-				if(currentNectar=currentFieldNectar && not HarvestFullGrown && GatherFieldSipping) {
-					Loop 3 { ;3 max positions
-						if(currentField!=PlanterField%A_Index% && currentFieldNectar=PlanterNectar%A_Index%) {
-							temp1:=PlanterField%A_Index%
-							PlanterHarvestTime%A_Index% := nowUnix()-1
-							IniWrite PlanterHarvestTime%A_Index%, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" A_Index
-						}
-					}
-				}
-				;recover planters that will overfill nectars
-				if (AutomaticHarvestInterval && ((nectarPercent>99)||(nectarPercent>90 && (nectarPercent+estimatedNectarPercent)>110)||(nectarPercent+estimatedNectarPercent)>120)){
-					Loop 3 { ;3 max positions
-						planterNectar:=PlanterNectar%A_Index%
-						if (PlanterNectar=currentNectar) {
-							PlanterHarvestTime%A_Index% := nowUnix()-1
-							IniWrite PlanterHarvestTime%A_Index%, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" A_Index
-						}
-					}
-				}
-			} else {
-				break
-			}
-		}
-		;recover placed planters here
-		Loop 3 {
-			if((PlanterHarvestTime%A_Index% < nowUnix()) && (PlanterName%A_Index%!="None") && (PlanterField%A_Index%!="None")){
-				i := A_Index
-				Loop 5 {
-					if (ba_harvestPlanter(i) = 1)
-						break
-					if (A_Index = 5) {
-						nm_setStatus("Error", "Failed to harvest " PlanterName%i% " in " PlanterField%i% "!")
-						;clear planter
-						PlanterName%i% := "None"
-						PlanterField%i% := "None"
-						PlanterNectar%i% := "None"
-						PlanterHarvestTime%i% := 2147483647
-						PlanterEstPercent%i% := 0
-						;write values to ini
-						IniWrite "None", "settings\nm_config.ini", "Planters", "PlanterName" i
-						IniWrite "None", "settings\nm_config.ini", "Planters", "PlanterField" i
-						IniWrite "None", "settings\nm_config.ini", "Planters", "PlanterNectar" i
-						IniWrite 2147483647, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" i
-						IniWrite 0, "settings\nm_config.ini", "Planters", "PlanterEstPercent" i
-						break
-					}
-				}
-			}
-		}
-	}
-	;re-place planters here
-	;--- determine max number of planters ---
-	maxplanters:=0
-	for key, value in planternames {
-		maxplanters := maxplanters + %value%Check
-	}
-	maxplanters := min(MaxAllowedPlanters, maxplanters)
-	if (maxplanters=0)
-		return
-	;determine number of placed planters
-	plantersplaced:=0
-	planterSlots:=[]
-	Loop 3 {
-		if(PlanterName%A_Index%="none")
-			planterSlots.push(A_Index)
-	}
-	plantersplaced:=3-planterSlots.Length
-	;temp1:=planterSlots[1]
-	;temp2:=planterSlots[2]
-	;temp3:=planterSlots[3]
-	;temp4:=planterSlots.Length
-	if(not planterSlots.Length)
-		return
-	;--- determine max number of nectars ---
-	maxnectars:=0
-
-	for key, value in nectars {
-		if(%value%priority != "none")
-			maxnectars:=maxnectars+1
-	}
-	if (maxnectars=0)
-		return
-
-	;//////// STAGE 1: Fill nectars to thresholds ///////////////
-	;---- fill in priority order until all thresholds have been met
-	for key, value in nectars {
-		;--- get nectar priority --
-		varstring:=(value . "priority")
-		currentNectar:=%varstring%
-		if (currentNectar = "None")
+	for line in ocr_lines {
+		if Trim(line.Text) != searchText && !RegExMatch(line.Text, "i)^\s*(yes\s+no|no\s+yes|keep\s+replace|replace\s+keep)\s*$")
 			continue
-		nextPlanter:=[]
-		;get maxNectarPlanters
-		maxNectarPlanters:=0
-		for ind, field in %currentNectar%Fields
-		{
-			tempfieldname := StrReplace(field, " ", "")
-			if(%tempfieldname%FieldCheck)
-				maxNectarPlanters:=maxNectarPlanters+1
-		}
-		;get nectarPlantersPlaced
-		nectarPlantersPlaced:=0
-		Loop 3{
-			if(PlanterNectar%A_Index%=currentNectar)
-				nectarPlantersPlaced:=nectarPlantersPlaced+1
-		}
-		if (currentNectar!="none") {
-			planterSlots:=[]
-			Loop 3 {
-				if(PlanterName%A_Index%="none")
-					planterSlots.push(A_Index)
-			}
-			for i, planterNum in planterSlots {
-			;Loop 3 { ;3 max planters
-			;temp1:=planterSlots[1]
-			;temp2:=planterSlots[2]
-			;temp3:=planterSlots[3]
-			;temp4:=planterSlots.Length
-				;--- determine max number of planters ---
-				maxplanters:=0
-				for x, y in planternames {
-					maxplanters := maxplanters + %y%Check
-				}
 
-				maxplanters := min(MaxAllowedPlanters, maxplanters)
-				;determine last and next fields
-				if(currentNectar=currentFieldNectar && not GotoPlanterField && GatherFieldSipping){ ;always place planter in field you are collecting from
-					lastnextfield:=ba_getlastfield(currentNectar)
-					lastField:=lastNextField[1]
-					nextField:=CurrentField
-					maxNectarPlanters:=1
-				} else {
-					lastnextfield:=ba_getlastfield(currentNectar)
-					lastField:=lastNextField[1]
-					nextField:=lastNextField[2]
-				}
-				LostPlanters:=""
-				nextPlanter:=ba_getNextPlanter(nextField)
-				;there is an allowed field for this nectar and an available planter
-				;temp1:=nextPlanter[1]
-				if(nextField!="none" && nextPlanter[1]!="none" && plantersplaced<maxplanters && plantersplaced<MaxAllowedPlanters && nectarPlantersPlaced<maxNectarPlanters){
-					;determine current nectar percent
-					nectarPercent:=ba_GetNectarPercent(currentnectar)
-					nectarMinPercent:=%value%minPercent
-					estimatedNectarPercent:=0
-					Loop 3 { ;3 max positions
-						planterNectar:=PlanterNectar%A_Index%
-						if (PlanterNectar=currentNectar) {
-							estimatedNectarPercent:=estimatedNectarPercent+PlanterEstPercent%A_Index%
-						}
-					}
-					;temp1:=nectarPercent + estimatedNectarPercent
-					if(currentNectar=currentFieldNectar && estimatedNectarPercent>0){
-						break
-					}
-					if (((nectarPercent + estimatedNectarPercent) < nectarMinPercent)){
-						success:=-1, atField:=0
-						while (success!=1 && nextField!="none" && nextPlanter[1]!="none") {
-							success := ba_placePlanter(nextField, nextPlanter, planterNum, atField)
-							switch success {
-								case 1: ;planter placed successfully, break loop
-								plantersplaced++
-								nectarPlantersPlaced++
-								ba_SavePlacedPlanter(nextField, nextPlanter, planterNum, currentNectar)
-								break
+		for word in line.Words {
+			if word.Text != searchText
+				continue
 
-								case 2: ;already a planter in this field, change field and try
-								lastnextfield:=ba_getlastfield(currentNectar)
-								lastField:=lastNextField[1]
-								nextField:=lastNextField[2]
-								nextPlanter:=ba_getNextPlanter(nextField)
-								atField:=0
-								LostPlanters:=""
-								Last%currentnectar%Field := nextField
-								IniWrite Last%currentnectar%Field, "settings\nm_config.ini", "Planters", "Last" currentnectar "Field"
+			x := Floor(word.X + word.Width/2)
+			y := Floor(word.Y + word.Height/2)
 
-								case 3: ;3 planters have been placed already, return
-								nm_OpenMenu()
-								return
-
-								case 4: ;not in a field, try again
-								atField:=0
-
-								default: ;cannot find planter, try alternative planter in this field
-								nextPlanter:=ba_getNextPlanter(nextField)
-								if (nextPlanter[1]="none")
-								{
-									nm_endWalk()
-									break
-								}
-								else
-									atField:=1
-							}
-							if (A_Index = 10) {
-								nm_setStatus("Error", "Failed to place planter in 10 tries!`nMaxAllowedPlanters has been reduced.")
-								MaxAllowedPlanters:=max(0, MaxAllowedPlanters-1)
-								MainGui["MaxAllowedPlanters"].Value := MaxAllowedPlanters
-								IniWrite MaxAllowedPlanters, "settings\nm_config.ini", "Planters", "MaxAllowedPlanters"
-								break
-							}
-						}
-					} else {
-						break
-					}
-				} else {
-					break
-				}
-				;maximum planters have been placed. leave function
-				if(plantersplaced=maxplanters || plantersplaced>=MaxAllowedPlanters) {
-					nm_OpenMenu()
-					return
-				}
-			}
-		} else {
-			break
-		}
-	}
-	;//////// STAGE 2: All Nectars are at or will be above thresholds after harvested ///////////////
-	;---- fill from lowest to highest nectar percent
-	tempArray:=[]
-	lowToHigh:=[] ;nectarname list
-	sortstring:=""
-	;create sort list
-	for key, value in nectars {
-		varstring:=(value . "priority")
-		currentNectar:=%varstring%
-		estimatedNectarPercent:=0
-		Loop 3 {
-			planterNectar:=PlanterNectar%A_Index%
-			if (PlanterNectar=currentNectar) {
-				estimatedNectarPercent:=estimatedNectarPercent+PlanterEstPercent%A_Index%
-			}
-		}
-		if (currentNectar!="none") {
-			nectarPercent:=ba_GetNectarPercent(currentnectar)+estimatedNectarPercent
-			if(key>1)
-				sortstring:=(sortstring . ";")
-			sortstring:=(sortstring . nectarPercent . "," . value . "," . currentNectar)
-		} else {
-			break
-		}
-	}
-	;sort list and re-extract nectars in low to high percent order
-	sortstring := Sort(sortstring, "D;")
-	tempArray := StrSplit(sortstring , ";")
-	for i, val in tempArray {
-		tempstring:=tempArray[A_Index]
-		lowToHigh.InsertAt(A_Index, StrSplit(tempArray[A_Index], ","))
-	}
-	;temp1:=lowToHigh[1][3]
-	;temp2:=lowToHigh[2][3]
-	;temp3:=lowToHigh[3][3]
-	;temp4:=lowToHigh[4][3]
-	;temp5:=lowToHigh[5][3]
-	for key, value in lowToHigh {
-		currentNectar:=lowToHigh[key][3]
-		if (currentNectar = "None")
-			continue
-		nextPlanter:=[]
-		planterSlots:=[]
-		;get maxNectarPlanters
-		maxNectarPlanters:=0
-		for ind, field in %currentNectar%Fields
-		{
-			tempfieldname := StrReplace(field, " ", "")
-			if(%tempfieldname%FieldCheck)
-				maxNectarPlanters:=maxNectarPlanters+1
-		}
-		;get nectarPlantersPlaced
-		nectarPlantersPlaced:=0
-		Loop 3{
-			if(PlanterNectar%A_Index%=currentNectar)
-				nectarPlantersPlaced:=nectarPlantersPlaced+1
-		}
-		Loop 3 {
-			if(PlanterName%A_Index%="none")
-				planterSlots.push(A_Index)
-		}
-		for i, planterNum in planterSlots {
-		;Loop 3 {
-			;--- determine max number of planters ---
-			maxplanters:=0
-			for x, y in planternames {
-				maxplanters := maxplanters + %y%Check
-			}
-			maxplanters := min(MaxAllowedPlanters, maxplanters)
-			;determine last and next fields
-			if(currentNectar=currentFieldNectar && not GotoPlanterField && GatherFieldSipping){
-				lastnextfield:=ba_getlastfield(currentNectar)
-				lastField:=lastNextField[1]
-				nextField:=CurrentField
-				maxNectarPlanters:=1
-			} else {
-				lastnextfield:=ba_getlastfield(currentNectar)
-				lastField:=lastNextField[1]
-				nextField:=lastNextField[2]
-			}
-			LostPlanters:=""
-			nextPlanter:=ba_getNextPlanter(nextField)
-			;there is an allowed field for this nectar and an available planter
-			if(nextField!="none" && nextPlanter[1]!="none" && plantersplaced<maxplanters && plantersplaced<MaxAllowedPlanters && nectarPlantersPlaced<maxNectarPlanters){
-				;determine current nectar percent
-				nectarPercent:=ba_GetNectarPercent(currentnectar)
-				estimatedNectarPercent:=0
-				Loop 3 {
-					planterNectar:=PlanterNectar%A_Index%
-					if (PlanterNectar=currentNectar) {
-						estimatedNectarPercent:=estimatedNectarPercent+PlanterEstPercent%A_Index%
-					}
-				}
-				;is the last element in the array
-				if (key=lowToHigh.Length){
-					success:=-1, atField:=0
-					while (success!=1 && nextField!="none" && nextPlanter[1]!="none") {
-						success := ba_placePlanter(nextField, nextPlanter, planterNum, atField)
-						switch success {
-							case 1: ;planter placed successfully, break loop
-							plantersplaced++
-							nectarPlantersPlaced++
-							ba_SavePlacedPlanter(nextField, nextPlanter, planterNum, currentNectar)
-							break
-
-							case 2: ;already a planter in this field, change field and try
-							lastnextfield:=ba_getlastfield(currentNectar)
-							lastField:=lastNextField[1]
-							nextField:=lastNextField[2]
-							nextPlanter:=ba_getNextPlanter(nextField)
-							atField:=0
-							LostPlanters:=""
-							Last%currentnectar%Field := nextField
-							IniWrite Last%currentnectar%Field, "settings\nm_config.ini", "Planters", "Last" currentnectar "Field"
-
-							case 3: ;3 planters have been placed already, return
-							nm_OpenMenu()
-							return
-
-							case 4: ;not in a field, try again
-							atField:=0
-
-							default: ;cannot find planter, try alternative planter in this field
-							nextPlanter:=ba_getNextPlanter(nextField)
-							if (nextPlanter[1]="none")
-							{
-								nm_endWalk()
-								break
-							}
-							else
-								atField:=1
-						}
-						if (A_Index = 10) {
-							nm_setStatus("Error", "Failed to place planter in 10 tries!`nMaxAllowedPlanters has been reduced.")
-							MaxAllowedPlanters:=max(0, MaxAllowedPlanters-1)
-							MainGui["MaxAllowedPlanters"].Value := MaxAllowedPlanters
-							IniWrite MaxAllowedPlanters, "settings\nm_config.ini", "Planters", "MaxAllowedPlanters"
-							break
-						}
-					}
-				} else { ;is not the last element in the array
-					temp:=lowToHigh[key+1][1]
-					if ((nectarPercent + estimatedNectarPercent) <= lowToHigh[key+1][1]){
-						success:=-1, atField:=0
-						while (success!=1 && nextField!="none" && nextPlanter[1]!="none") {
-							success := ba_placePlanter(nextField, nextPlanter, planterNum, atField)
-							switch success {
-								case 1: ;planter placed successfully, break loop
-								plantersplaced++
-								nectarPlantersPlaced++
-								ba_SavePlacedPlanter(nextField, nextPlanter, planterNum, currentNectar)
-								break
-
-								case 2: ;already a planter in this field, change field and try
-								lastnextfield:=ba_getlastfield(currentNectar)
-								lastField:=lastNextField[1]
-								nextField:=lastNextField[2]
-								nextPlanter:=ba_getNextPlanter(nextField)
-								atField:=0
-								LostPlanters:=""
-								Last%currentnectar%Field := nextField
-								IniWrite Last%currentnectar%Field, "settings\nm_config.ini", "Planters", "Last" currentnectar "Field"
-
-								case 3: ;3 planters have been placed already, return
-								nm_OpenMenu()
-								return
-
-								case 4: ;not in a field, try again
-								atField:=0
-
-								default: ;cannot find planter, try alternative planter in this field
-								nextPlanter:=ba_getNextPlanter(nextField)
-								if (nextPlanter[1]="none")
-								{
-									nm_endWalk()
-									break
-								}
-								else
-									atField:=1
-							}
-							if (A_Index = 10) {
-								nm_setStatus("Error", "Failed to place planter in 10 tries!`nMaxAllowedPlanters has been reduced.")
-								MaxAllowedPlanters:=max(0, MaxAllowedPlanters-1)
-								MainGui["MaxAllowedPlanters"].Value := MaxAllowedPlanters
-								IniWrite MaxAllowedPlanters, "settings\nm_config.ini", "Planters", "MaxAllowedPlanters"
-								break
-							}
-						}
-					} else {
-						break
-					}
-				}
-			} else {
-				break
-			}
-			;maximum planters have been placed. leave function
-			if(plantersplaced=maxplanters || plantersplaced>=MaxAllowedPlanters) {
-				nm_OpenMenu()
-				return
-			}
-		}
-	}
-	;//////// STAGE 3: All Nectars are full? ///////////////
-	;just place planters in priority order (this is a failsafe stage)
-	for key, value in nectars {
-		;--- get nectar priority --
-		varstring:=(value . "priority")
-		currentNectar:=%varstring%
-		if (currentNectar = "None")
-			continue
-		nextPlanter:=[]
-		;get maxNectarPlanters
-		maxNectarPlanters:=0
-		for ind, field in %currentNectar%Fields
-		{
-			tempfieldname := StrReplace(field, " ", "")
-			if(%tempfieldname%FieldCheck)
-				maxNectarPlanters:=maxNectarPlanters+1
-		}
-		;get nectarPlantersPlaced
-		nectarPlantersPlaced:=0
-		Loop 3{
-			if(PlanterNectar%A_Index%=currentNectar)
-				nectarPlantersPlaced:=nectarPlantersPlaced+1
-		}
-		if (currentNectar!="none") {
-			planterSlots:=[]
-			Loop 3 {
-				if(PlanterName%A_Index%="none")
-					planterSlots.push(A_Index)
-			}
-					for i, planterNum in planterSlots {
-			;Loop 3 {
-				;--- determine max number of planters ---
-				maxplanters:=0
-				for x, y in planternames {
-					maxplanters := maxplanters + %y%Check
-				}
-				maxplanters := min(MaxAllowedPlanters, maxplanters)
-				;determine last and next fields
-				if(currentNectar=currentFieldNectar && not GotoPlanterField && GatherFieldSipping){
-					lastnextfield:=ba_getlastfield(currentNectar)
-					lastField:=lastNextField[1]
-					nextField:=CurrentField
-					maxNectarPlanters:=1
-				} else {
-					lastnextfield:=ba_getlastfield(currentNectar)
-					lastField:=lastNextField[1]
-					nextField:=lastNextField[2]
-				}
-				LostPlanters:=""
-				nextPlanter:=ba_getNextPlanter(nextField)
-				;there is an allowed field for this nectar and an available planter
-				if(nextField!="none" && nextPlanter[1]!="none" && plantersplaced<maxplanters && plantersplaced<MaxAllowedPlanters && nectarPlantersPlaced<maxNectarPlanters){
-					;determine current nectar percent
-					nectarPercent:=ba_GetNectarPercent(currentnectar)
-					estimatedNectarPercent:=0
-					Loop 3 {
-						planterNectar:=PlanterNectar%A_Index%
-						if (PlanterNectar=currentNectar) {
-							estimatedNectarPercent:=estimatedNectarPercent+PlanterEstPercent%A_Index%
-
-						}
-					}
-					success:=-1, atField:=0
-					while (success!=1 && nextField!="none" && nextPlanter[1]!="none") {
-						success := ba_placePlanter(nextField, nextPlanter, planterNum, atField)
-						switch success {
-							case 1: ;planter placed successfully, break loop
-							plantersplaced++
-							nectarPlantersPlaced++
-							ba_SavePlacedPlanter(nextField, nextPlanter, planterNum, currentNectar)
-							break
-
-							case 2: ;already a planter in this field, change field and try
-							lastnextfield:=ba_getlastfield(currentNectar)
-							lastField:=lastNextField[1]
-							nextField:=lastNextField[2]
-							nextPlanter:=ba_getNextPlanter(nextField)
-							atField:=0
-							LostPlanters:=""
-							Last%currentnectar%Field := nextField
-							IniWrite Last%currentnectar%Field, "settings\nm_config.ini", "Planters", "Last" currentnectar "Field"
-
-							case 3: ;3 planters have been placed already, return
-							nm_OpenMenu()
-							return
-
-							case 4: ;not in a field, try again
-							atField:=0
-
-							default: ;cannot find planter, try alternative planter in this field
-							nextPlanter:=ba_getNextPlanter(nextField)
-							if (nextPlanter[1]="none")
-							{
-								nm_endWalk()
-								break
-							}
-							else
-								atField:=1
-						}
-						if (A_Index = 10) {
-							nm_setStatus("Error", "Failed to place planter in 10 tries!`nMaxAllowedPlanters has been reduced.")
-							MaxAllowedPlanters:=max(0, MaxAllowedPlanters-1)
-							MainGui["MaxAllowedPlanters"].Value := MaxAllowedPlanters
-							IniWrite MaxAllowedPlanters, "settings\nm_config.ini", "Planters", "MaxAllowedPlanters"
-							break
-						}
-					}
-				} else {
-					break
-				}
-				;maximum planters have been placed. leave function
-				if(plantersplaced=maxplanters || plantersplaced>=MaxAllowedPlanters) {
-					nm_OpenMenu()
-					return
-				}
-			}
-		} else {
-			break
-		}
-	}
-	nm_OpenMenu()
-}
-ba_GetNectarPercent(var){
-	global nectarnames, totalCom, totalMot, totalRef, totalSat, totalInv
-	static nectarcolors := Map("comforting",0x7E9EB3, "motivating",0x937DB3, "satisfying",0xB398A7, "refreshing",0x78B375, "invigorating",0xB35951)
-	for key, value in nectarnames {
-		if (var=value){
-			nectarColor := nectarcolors[StrLower(var)]
-			hwnd := GetRobloxHWND()
-			offsetY := GetYOffset(hwnd)
-			GetRobloxClientPos(hwnd)
-			try
-				result := PixelSearch(&bx2, &by2, windowX, windowY+offsetY+30, windowX+860, windowY+offsetY+150, nectarColor)
-			catch
-				result := 0
-			If (result = 1) {
-				nexty:=by2+1
-				pixels:=1
-				loop 38 {
-					OutputVar := PixelGetColor(bx2, nexty)
-					If (OutputVar=nectarColor) {
-						nexty:=nexty+1
-						pixels:=pixels+1
-					} else {
-						nectarpercent:=round(pixels/38*100, 0)
-						break
-					}
-				}
-			} else {
-				nectarpercent:=0
-			}
-		}
-	}
-	if (nectarpercent=100)
-		nectarpercent:=99.99
-	total%SubStr(var, 1, 3)% := nectarpercent
-	return nectarpercent
-}
-ba_getLastField(currentnectar){
-	global ComfortingFields, RefreshingFields, SatisfyingFields, MotivatingFields, InvigoratingFields
-		, LastComfortingField, LastRefreshingField, LastSatisfyingField, LastMotivatingField, LastInvigoratingField
-		, BambooFieldCheck, BlueFlowerFieldCheck, CactusFieldCheck, CloverFieldCheck, CoconutFieldCheck, DandelionFieldCheck, MountainTopFieldCheck, MushroomFieldCheck
-		, PepperFieldCheck, PineTreeFieldCheck, PineappleFieldCheck, PumpkinFieldCheck, RoseFieldCheck, SpiderFieldCheck, StrawberryFieldCheck, StumpFieldCheck, SunflowerFieldCheck
-		, PlanterField1, PlanterField2, PlanterField3
-
-	(arr := []).Length := 2, arr.Default := ""
-	if (currentNectar = "None")
-		return arr
-	availablefields:=[]
-	arr[1] := Last%currentnectar%Field
-	;determine allowed fields
-	for key, value in %currentnectar%Fields {
-		tempfieldname := StrReplace(value, " ", "")
-		if(%tempfieldname%FieldCheck && value!=PlanterField1 && value!=PlanterField2 && value!=PlanterField3)
-			availablefields.Push(value)
-	}
-	arraylen:=availablefields.Length
-	;no allowed fields exist for this nectar
-	if(arraylen=0)
-		arr[2] := "None"
-	;find index of last nectar field
-	for k, v in availablefields {
-		;found index of last nectar field in availablefields
-		if (v=Last%currentnectar%Field)
-		{
-			arr[2] := availablefields[Mod(k,arrayLen)+1]
-			break
-		}
-	}
-	if !arr[2]
-		arr[1] := availablefields[1], arr[2] := availablefields.Has(2) ? availablefields[2] : availablefields[1]
-	return arr
-}
-ba_getNextPlanter(nextfield){
-	global BambooPlanters, BlueFlowerPlanters, CactusPlanters, CloverPlanters, CoconutPlanters, DandelionPlanters, MountainTopPlanters, MushroomPlanters, PepperPlanters
-		, PineTreePlanters, PineapplePlanters, PumpkinPlanters, RosePlanters, SpiderPlanters, StrawberryPlanters, StumpPlanters, SunflowerPlanters
-		, PlasticPlanterCheck, CandyPlanterCheck, BlueClayPlanterCheck, RedClayPlanterCheck, TackyPlanterCheck, PesticidePlanterCheck, HeatTreatedPlanterCheck
-		, HydroponicPlanterCheck, PetalPlanterCheck, PaperPlanterCheck, TicketPlanterCheck, PlanterOfPlentyCheck
-		, PlanterName1, PlanterName2, PlanterName3
-	global LostPlanters
-	;determine available planters
-	tempFieldName := StrReplace(nextfield, " ", "")
-	tempArrayName := (tempfieldname . "Planters")
-	arrayLen:=IsSet(%tempfieldname%Planters) ? %tempfieldname%Planters.Length : 0
-	nextPlanterName:="none"
-	nextPlanterNectarBonus:=0
-	nextPlanterGrowBonus:=0
-	nextPlanterGrowTime:=0
-	Loop arrayLen {
-		tempPlanter:=Trim(%tempfieldname%Planters[A_Index][1])
-		tempPlanterCheck:=%tempPlanter%Check
-		if(tempPlanterCheck && tempPlanter!=PlanterName1 && tempPlanter!=PlanterName2 && tempPlanter!=PlanterName3)
-		{
-			if !InStr(LostPlanters, tempPlanter)
-			{
-				nextPlanterName:=%tempfieldname%Planters[A_Index][1]
-				nextPlanterNectarBonus:=%tempfieldname%Planters[A_Index][2]
-				nextPlanterGrowBonus:=%tempfieldname%Planters[A_Index][3]
-				nextPlanterGrowTime:=%tempfieldname%Planters[A_Index][4]
-				break
-			}
-		}
-	}
-	return [nextPlanterName, nextPlanterNectarBonus, nextPlanterGrowBonus, nextPlanterGrowTime]
-}
-ba_placePlanter(fieldName, planter, planterNum, atField:=0){
-	global BambooFieldCheck, BlueFlowerFieldCheck, CactusFieldCheck, CloverFieldCheck, CoconutFieldCheck, DandelionFieldCheck, MountainTopFieldCheck, MushroomFieldCheck, PepperFieldCheck, PineTreeFieldCheck, PineappleFieldCheck, PumpkinFieldCheck, RoseFieldCheck, SpiderFieldCheck, StrawberryFieldCheck, StumpFieldCheck, SunflowerFieldCheck, MaxAllowedPlanters, LostPlanters, bitmaps
-
-	nm_updateAction("Planters")
-
-	nm_setShiftLock(0)
-
-	planterName := planter[1]
-	if (atField = 0)
-	{
-		nm_Reset()
-		nm_OpenMenu("itemmenu")
-		nm_setStatus("Traveling", (planterName . " (" . fieldName . ")"))
-		nm_gotoPlanter(fieldName, 0)
-	}
-
-	planterPos := nm_InventorySearch(planterName, "up", 4)
-
-	if (planterPos = 0) ; planter not in inventory
-	{
-		nm_setStatus("Missing", planterName)
-		LostPlanters.=planterName
-		ba_saveConfig_()
-		return 0
-	}
-	else
-	{
-		GetRobloxClientPos()
-		MouseMove windowX+planterPos[1], windowY+planterPos[2]
-	}
-
-	KeyWait "F14", "T120 L" ; wait for gotoPlanter finish
-	nm_endWalk()
-
-	nm_setStatus("Placing", planterName)
-	hwnd := GetRobloxHWND()
-	offsetY := GetYOffset(hwnd)
-	Loop 10
-	{
-		GetRobloxClientPos(hwnd)
-		pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY+offsetY+150 "|" windowWidth//2 "|" Max(480, windowHeight-offsetY-150))
-
-		if (A_Index = 1)
-		{
-			; wait for red vignette effect to disappear
-			Loop 40
-			{
-				if (Gdip_ImageSearch(pBMScreen, bitmaps["item"], , , , 6, , 2) = 1)
-					break
-				else
-				{
-					if (A_Index = 40)
-					{
-						Gdip_DisposeImage(pBMScreen)
-						nm_setStatus("Missing", planterName)
-						LostPlanters.=planterName
-						ba_saveConfig_()
-						return 0
-					}
-					else
-					{
-						Sleep 50
-						Gdip_DisposeImage(pBMScreen)
-						pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY+offsetY+150 "|" windowWidth//2 "|" Max(480, windowHeight-offsetY-150))
-					}
-				}
-			}
-		}
-
-		if ((Gdip_ImageSearch(pBMScreen, bitmaps[planterName], &planterPos, , , 306, , 10, , 5) != 1) || (Gdip_ImageSearch(pBMScreen, bitmaps["yes"], , windowWidth//2-250, , , , 2, , 2) = 1)) {
-			Gdip_DisposeImage(pBMScreen)
-			break
-		}
-		Gdip_DisposeImage(pBMScreen)
-
-		MouseClickDrag "Left", windowX+30, windowY+SubStr(planterPos, InStr(planterPos, ",")+1)+190, windowX+windowWidth//2, windowY+windowHeight//2, 5
-		Sleep 200
-	}
-	Loop 50
-	{
-		GetRobloxClientPos(hwnd)
-		loop 3 {
-			pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-250 "|" windowY+windowHeight//2-52 "|500|150")
-			if (Gdip_ImageSearch(pBMScreen, bitmaps["yes"], &pos, , , , , 2, , 2) = 1) {
-				MouseMove windowX+windowWidth//2-250+SubStr(pos, 1, InStr(pos, ",")-1), windowY+windowHeight//2-52+SubStr(pos, InStr(pos, ",")+1)
-				Sleep 150
-				Click
-				sleep 100
-				Gdip_DisposeImage(pBMScreen)
-				MouseMove windowX+350, windowY+offsetY+100
-				break 2
-			}
-			Gdip_DisposeImage(pBMScreen)
-			Sleep 50 ; delay in case of lag
-		}
-
-		if (A_Index = 50) {
-			nm_setStatus("Missing", planterName)
-			LostPlanters.=planterName
-			ba_saveConfig_()
-			return 0
-		}
-
-		Sleep 100
-	}
-
-	Loop 10
-	{
-		Sleep 100
-		imgPos := nm_imgSearch("3Planters.png",30,"lowright")
-		If (imgPos[1] = 0){
-			MaxAllowedPlanters:=max(0, MaxAllowedPlanters-1)
-			MainGui["MaxAllowedPlanters"].Value := MaxAllowedPlanters
-			nm_setStatus("Error", "3 Planters already placed!`nMaxAllowedPlanters has been reduced.")
-			ba_saveConfig_()
-			Sleep 500
-			return 3
-		}
-		imgPos := nm_imgSearch("planteralready.png",30,"lowright")
-		If (imgPos[1] = 0){
-			return 2
-		}
-		imgPos := nm_imgSearch("standing.png",30,"lowright")
-		If (imgPos[1] = 0){
-			return 4
-		}
-	}
-	return 1
-}
-ba_harvestPlanter(planterNum){
-	global PlanterName1, PlanterName2, PlanterName3, PlanterField1, PlanterField2, PlanterField3, PlanterHarvestTime1, PlanterHarvestTime2, PlanterHarvestTime3, PlanterNectar1, PlanterNectar2, PlanterNectar3, PlanterEstPercent1, PlanterEstPercent2, PlanterEstPercent3, PlanterGlitterC1, PlanterGlitterC2, PlanterGlitterC3, PlanterGlitter1, PlanterGlitter2, PlanterGlitter3, BackKey, RightKey, objective, TotalPlantersCollected, SessionPlantersCollected, HarvestFullGrown, ConvertFullBagHarvest, GatherPlanterLoot, BackpackPercent, bitmaps, SC_E, HiveBees, PlanterHarvestNow1, PlanterHarvestNow2, PlanterHarvestNow3
-
-	nm_updateAction("Planters")
-
-	planterName:=PlanterName%planterNum%
-	fieldName:=PlanterField%planterNum%
-	nm_setShiftLock(0)
-	nm_Reset(1, ((GatherPlanterLoot = 1) && ((fieldname = "Rose") || (fieldname = "Pine Tree") || (fieldname = "Pumpkin") || (fieldname = "Cactus") || (fieldname = "Spider"))) ? min(20000, (60-HiveBees)*1000) : 0)
-	nm_setStatus("Traveling", planterName . " (" . fieldName . ")")
-	nm_gotoPlanter(fieldName)
-	nm_setStatus("Collecting", (planterName . " (" . fieldName . ")"))
-	while ((A_Index <= 5) && !(findPlanter := (nm_imgSearch("e_button.png",10)[1] = 0)))
-		Sleep 200
-	if (findPlanter = 0) {
-		nm_setStatus("Searching", (planterName . " (" . fieldName . ")"))
-		findPlanter := nm_searchForE()
-	}
-	if (findPlanter = 0) {
-		;check for phantom planter
-		nm_setStatus("Checking", "Phantom Planter: " . planterName)
-		ActivateRoblox()
-		GetRobloxClientPos()
-
-		nm_OpenMenu("itemmenu")
-		planterPos := nm_InventorySearch(planterName, "up", 4)
-
-		if (planterPos != 0) { ; found planter in inventory planter is a phantom
-			nm_setStatus("Found", planterName . ". Clearing Data.")
-			;reset values
-			PlanterName%planterNum% := "None"
-			PlanterField%planterNum% := "None"
-			PlanterNectar%planterNum% := "None"
-			PlanterHarvestTime%planterNum% := 2147483647
-			PlanterEstPercent%planterNum% := 0
-			PlanterGlitterC%planterNum% := 0
-			PlanterGlitter%planterNum% := 0
-			;write values to ini
-			IniWrite "None", "settings\nm_config.ini", "Planters", "PlanterName" planterNum
-			IniWrite "None", "settings\nm_config.ini", "Planters", "PlanterField" planterNum
-			IniWrite "None", "settings\nm_config.ini", "Planters", "PlanterNectar" planterNum
-			IniWrite 2147483647, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" planterNum
-			IniWrite 0, "settings\nm_config.ini", "Planters", "PlanterEstPercent" planterNum
-			IniWrite PlanterGlitter%planterNum%, "settings\nm_config.ini", "Planters", "PlanterGlitter" planterNum
-			IniWrite PlanterGlitterC%planterNum%, "settings\nm_config.ini", "Planters", "PlanterGlitterC" planterNum
-			return 1
-		}
-		else
-			return 0
-	}
-	else {
-		SendInput "{" SC_E " down}"
-		Sleep 100
-		SendInput "{" SC_E " up}"
-
-		hwnd := GetRobloxHWND()
-		offsetY := GetYOffset(hwnd)
-		Loop 50
-		{
-			GetRobloxClientPos(hwnd)
-			pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-200 "|" windowY+offsetY+36 "|200|120")
-			if (Gdip_ImageSearch(pBMScreen, bitmaps["e_button"], , , , , , 2, , 6) = 0) {
-				Gdip_DisposeImage(pBMScreen)
-				break
-			}
-			Gdip_DisposeImage(pBMScreen)
-
-			Sleep 100
-
-			if (A_Index = 50)
-				return 0
-		}
-
-		Sleep 50 ; wait for game to update frame
-		GetRobloxClientPos(hwnd)
-		if ((HarvestFullGrown = 1) && !PlanterHarvestNow%planterNum%) {
-			loop 3 {
-				pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-250 "|" windowY+windowHeight//2-52 "|500|150")
-				if (Gdip_ImageSearch(pBMScreen, bitmaps["no"], &pos, , , , , 2, , 3) = 1) {
-					MouseMove windowX+windowWidth//2-250+SubStr(pos, 1, InStr(pos, ",")-1), windowY+windowHeight//2-52+SubStr(pos, InStr(pos, ",")+1)
-					Sleep 150
-					Click
-					sleep 100
-					MouseMove windowX+350, windowY+offsetY+100
-					Gdip_DisposeImage(pBMScreen)
-					nm_PlanterTimeUpdate(FieldName)
-					return 1
-				}
-				Gdip_DisposeImage(pBMScreen)
-			}
-		}
-		else {
-			loop 3 {
-				pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-250 "|" windowY+windowHeight//2-52 "|500|150")
-				if (Gdip_ImageSearch(pBMScreen, bitmaps["yes"], &pos, , , , , 2, , 2) = 1) {
-					MouseMove windowX+windowWidth//2-250+SubStr(pos, 1, InStr(pos, ",")-1), windowY+windowHeight//2-52+SubStr(pos, InStr(pos, ",")+1)
-					Sleep 150
-					Click
-					sleep 100
-					MouseMove windowX+350, windowY+offsetY+100
-					Gdip_DisposeImage(pBMScreen)
-					If PlanterHarvestNow%planterNum%
-						IniWrite 0, "settings\nm_config.ini", "Planters", "PlanterHarvestNow" planterNum
-					break
-				}
-				Gdip_DisposeImage(pBMScreen)
-				Sleep 50 ; delay in case of lag
-			}
-		}
-
-
-		;reset values
-		PlanterName%planterNum% := "None"
-		PlanterField%planterNum% := "None"
-		PlanterNectar%planterNum% := "None"
-		PlanterHarvestTime%planterNum% := 2147483647
-		PlanterEstPercent%planterNum% := 0
-		PlanterGlitterC%planterNum% := 0
-		PlanterGlitter%planterNum% := 0
-		;write values to ini
-		IniWrite "None", "settings\nm_config.ini", "Planters", "PlanterName" planterNum
-		IniWrite "None", "settings\nm_config.ini", "Planters", "PlanterField" planterNum
-		IniWrite "None", "settings\nm_config.ini", "Planters", "PlanterNectar" planterNum
-		IniWrite 2147483647, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" planterNum
-		IniWrite 0, "settings\nm_config.ini", "Planters", "PlanterEstPercent" planterNum
-		IniWrite PlanterGlitter%planterNum%, "settings\nm_config.ini", "Planters", "PlanterGlitter" planterNum
-		IniWrite PlanterGlitterC%planterNum%, "settings\nm_config.ini", "Planters", "PlanterGlitterC" planterNum
-		TotalPlantersCollected:=TotalPlantersCollected+1
-		SessionPlantersCollected:=SessionPlantersCollected+1
-		PostSubmacroMessage("StatMonitor", 0x5555, 4, 1)
-		IniWrite TotalPlantersCollected, "settings\nm_config.ini", "Status", "TotalPlantersCollected"
-		IniWrite SessionPlantersCollected, "settings\nm_config.ini", "Status", "SessionPlantersCollected"
-		;gather loot
-		if (GatherPlanterLoot = 1)
-		{
-			nm_setStatus("Looting", planterName . " Loot")
-			Sleep 1000
-			movement := nm_Walk(7, BackKey, RightKey)
-			nm_createWalk(movement)
-			KeyWait "F14", "D T5 L"
-			KeyWait "F14", "T20 L"
-			nm_endWalk()
-			nm_loot(9, 5, "left")
-		}
-		if ((ConvertFullBagHarvest = 1) && (BackpackPercent >= 95))
-		{
-			; loot path end location for some fields prevents successful return to hive
-			If (GatherPlanterLoot = 1) {
-				If (fieldname = "Cactus") || (fieldname = "Sunflower") {
-					sleep 200
-					nm_Move(1500*round(18/MoveSpeedNum, 8), RightKey)
-					sleep 200
-				}
-			}
-			nm_walkFrom(fieldName)
-			DisconnectCheck()
-			nm_findHiveSlot()
-		}
-		return 1
-	}
-}
-ba_SavePlacedPlanter(fieldName, planter, planterNum, nectar){
-	global PlanterName1, PlanterName2, PlanterName3
-		, PlanterField1, PlanterField2, PlanterField3
-		, PlanterHarvestTime1, PlanterHarvestTime2, PlanterHarvestTime3
-		, PlanterNectar1, PlanterNectar2, PlanterNectar3
-		, PlanterEstPercent1, PlanterEstPercent2, PlanterEstPercent3
-		, LastComfortingField, LastMotivatingField, LastSatisfyingField, LastRefreshingField, LastInvigoratingField, HarvestInterval
-	global PlasticPlanterCheck, CandyPlanterCheck, BlueClayPlanterCheck, RedClayPlanterCheck, TackyPlanterCheck, PesticidePlanterCheck, HeatTreatedPlanterCheck
-		, HydroponicPlanterCheck, PetalPlanterCheck, PaperPlanterCheck, TicketPlanterCheck, PlanterOfPlentyCheck
-		, n1minPercent, n2minPercent, n3minPercent, n4minPercent, n5minPercent, AutomaticHarvestInterval, HarvestFullGrown
-	;temp1:=planter[1]
-	;temp2:=planter[2]
-	;temp3:=planter[3]
-	;temp4:=planter[4]
-	;save placed planter to ini
-	PlanterName%planterNum%:=planter[1]
-	PlanterField%planterNum%:=fieldName
-	PlanterNectar%planterNum%:=nectar
-	PlanterNameN:=PlanterName%planterNum%
-	PlanterFieldN:=PlanterField%planterNum%
-	PlanterNectarN:=PlanterNectar%planterNum%
-	Last%nectar%Field:=fieldname
-	;calculate harvest time
-	estimatedNectarPercent:=0
-	Loop 3 { ;3 max positions
-		planterNectar:=PlanterNectar%A_Index%
-		if (PlanterNectar=nectar) {
-			estimatedNectarPercent:=estimatedNectarPercent+PlanterEstPercent%A_Index%
-		}
-	}
-	estimatedNectarPercent:=estimatedNectarPercent+ba_GetNectarPercent(nectar) ;projected nectar percent
-	minPercent:=estimatedNectarPercent
-	Loop 5{ ;5 nectar priorities
-		if(n%A_Index%priority=nectar && minPercent<=n%A_Index%minPercent)
-			minPercent:=n%A_Index%minPercent ; minPercent > estimatedNectarPercent
-	}
-	temp1:=minPercent-estimatedNectarPercent
-	;timeToCap:=(max(0,(100-estimatedNectarPercent))*.24)/planter[2] ;hours
-	timeToCap:=max(0.25,((max(0,(100-estimatedNectarPercent)/planter[2]))*.24)/planter[3]) ;hours
-	if(planter[2]*planter[3]<1.2){ ;less than 20% overall bonus
-		autoInterval:=min(timeToCap, 0.5)
-	}
-	;if((minPercent > estimatedNectarPercent) && ((minPercent-estimatedNectarPercent)>=5) && ((estimatedNectarPercent)<=100)){
-	else if((minPercent > estimatedNectarPercent) && ((estimatedNectarPercent)<=90)){
-		;autoInterval:=((minPercent-estimatedNectarPercent)*.24)/planter[2] ;hours
-		if (estimatedNectarPercent>0) {
-			bonusTime:=(100/estimatedNectarPercent)*planter[2]*planter[3]
-			autoInterval:=(((minPercent-estimatedNectarPercent+bonusTime)/planter[2])*.24)/planter[3] ;hours
-		} else {
-			autoInterval:=planter[4] ;hours
-		}
-
-	} else { ;minPercent <= estimatedNectarPercent
-		autoInterval:=timeToCap
-	}
-	;nec=planter[2]
-	;gro=planter[3]
-	if(AutomaticHarvestInterval) {
-		planterHarvestInterval:=floor(min(planter[4], (autoInterval+autoInterval/(planter[2]*planter[3])), (timeToCap+timeToCap/(planter[2]*planter[3])))*60*60)
-		PlanterHarvestTime%planterNum%:=nowUnix()+planterHarvestInterval
-	} else if(HarvestFullGrown) {
-		planterHarvestInterval:=floor(planter[4]*60*60)
-		PlanterHarvestTime%planterNum%:=nowUnix()+planterHarvestInterval
-	} else {
-		;planterHarvestInterval:=floor(min(planter[4], HarvestInterval, (timeToCap+timeToCap/(planter[2]*planter[3])))*60*60)
-		;planterHarvestInterval:=floor(min(planter[4], HarvestInterval)*60*60)
-		;temp1:=planter[4]
-		planterHarvestInterval:=floor(min(planter[4], HarvestInterval)*60*60)
-		smallestHarvestInterval:=nowUnix()+planterHarvestInterval
-		Loop 3 {
-			if(PlanterHarvestTime%A_Index%>nowUnix() && PlanterHarvestTime%A_Index%<smallestHarvestInterval)
-				smallestHarvestInterval:=PlanterHarvestTime%A_Index%
-		}
-		PlanterHarvestTime%planterNum%:=min(smallestHarvestInterval, nowUnix()+planterHarvestInterval)
-		temp:=PlanterHarvestTime%planterNum%
-	}
-	;PlanterHarvestTime%planterNum%:=toUnix_()+planterHarvestInterval
-	PlanterHarvestTimeN:=PlanterHarvestTime%planterNum%
-	;PlanterEstPercent%planterNum%:=round((floor(min(planter[3], HarvestInterval)*60*60)*planter[2]-floor(min(planter[3], HarvestInterval)*60*60))/864, 1)
-	PlanterEstPercent%planterNum%:=round((floor(planterHarvestInterval)*planter[2])/864, 1)
-	PlanterEstPercentN:=PlanterEstPercent%planterNum%
-	;save changes
-	IniWrite PlanterNameN, "settings\nm_config.ini", "Planters", "PlanterName" planterNum
-	IniWrite PlanterFieldN, "settings\nm_config.ini", "Planters", "PlanterField" planterNum
-	IniWrite PlanterNectarN, "settings\nm_config.ini", "Planters", "PlanterNectar" planterNum
-
-	;make all harvest times equal
-	Loop 3 {
-		if(not HarvestFullGrown && PlanterHarvestTime%A_Index% > PlanterHarvestTimeN && PlanterHarvestTime%A_Index% < PlanterHarvestTimeN + 600)
-			IniWrite PlanterHarvestTimeN, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" A_Index
-		else if(A_Index=planterNum)
-			IniWrite PlanterHarvestTimeN, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" planterNum
-	}
-
-	IniWrite PlanterEstPercentN, "settings\nm_config.ini", "Planters", "PlanterEstPercent" planterNum
-	IniWrite fieldname, "settings\nm_config.ini", "Planters", "Last" nectar "Field"
-}
-
-mp_Planter() { ;//todo: merge these manual planter functions as much as possible with Planters+ functions, lots of code duplication here!
-	Global
-	Local TimeElapsed, GlitterPos, field, i, k, v
-	Global PlanterGlitter1, PlanterGlitter2, PlanterGlitter3, PlanterGlitterC1, PlanterGlitterC2, PlanterGlitterC3, PlanterHarvestFull1, PlanterHarvestFull2, PlanterHarvestFull3, PlanterSS1, PlanterSS2, PlanterSS3
-
-	If (PlanterMode != 1)
-		Return
-	if (nm_NightInterrupt() || nm_MondoInterrupt() || nm_GatherBoostInterrupt())
-		return
-
-	; if enabled, take any/all planter screenshots before further planter actions
-	If (PlanterSS1 || PlanterSS2 || PlanterSS3)
-		nm_planterSS()
-
-	Loop 2 {
-		Loop 3 {
-			If (!MSlot%A_Index%Cycle1Field)
-				Continue
-			; reset Release variable to 0 if planter slot empty
-			If (PlanterField%A_Index% = "None") {
-				PlanterHarvestNow%A_Index% := 0
-				IniWrite PlanterHarvestNow%A_Index%, "settings\nm_config.ini", "Planters", "PlanterHarvestNow" A_Index
-			}
-			; reset Hold and Smoking variables to 0 if planter slot empty, disable auto harvest no longer selected, or user has set to Harvest Now with remote control
-			If ((!MPuffModeA) || (!MPuffMode%A_Index%) || (PlanterField%A_Index% = "None")  || (PlanterHarvestNow%A_Index%)) {
-				MPlanterHold%A_Index% := 0
-				IniWrite MPlanterHold%A_Index%, "settings\nm_config.ini", "Planters", "MPlanterHold" A_Index
-				MPlanterSmoking%A_Index% := 0
-				IniWrite MPlanterSmoking%A_Index%, "settings\nm_config.ini", "Planters", "MPlanterSmoking" A_Index
-			}
-			If (PlanterHarvestTime%A_Index% > 2147483646 ) {
-				mp_PlantPlanter(A_Index)
-			} Else if (!MPlanterHold%A_Index% && (PlanterName%A_Index%!="None") && (PlanterField%A_Index%!="None")) {
-				If (nowUnix() >= PlanterHarvestTime%A_Index%)
-					mp_HarvestPlanter(A_Index)
-				If (PlanterHarvestFull%A_Index% == "Full" && (nowUnix() - LastGlitter >= 900) && PlanterGlitterC%A_Index% && !PlanterGlitter%A_Index%) {
-					i := A_Index, field := StrReplace(PlanterField%A_Index%, " ")
-					for k,v in %field%Planters {
-						if (v[1] = PlanterName%i%) {
-							PlanterGrowTime := v[4]
-							break
-						}
-					}
-					If ((PlanterHarvestTime%A_Index% - nowUnix()) >= Round(3600 * PlanterGrowTime * 0.5)) {
-						mp_UseGlitter(A_Index)
-					}
-				}
-			}
-		}
-	}
-}
-
-nm_planterSS(){
-	Global
-
-	Loop 3 {
-		If (PlanterSS%A_Index%) {
-			nm_setShiftLock(0)
-			nm_Reset(nm_Reset(1, ((PlanterField%A_Index% = "Rose") || (PlanterField%A_Index% = "Pine Tree") || (PlanterField%A_Index% = "Pumpkin") || (PlanterField%A_Index% = "Cactus") || (PlanterField%A_Index% = "Spider")) ? min(20000, (60-HiveBees)*1000) : 0))
-			nm_setStatus("Traveling", PlanterName%A_Index% " (" PlanterField%A_Index% ")")
-			nm_gotoPlanter(PlanterField%A_Index%, 1)
-
-			sendinput "{" ZoomIn " 2}"
-
-			; fields where the view is initially obstructed
-			If ((PlanterField%A_Index% = "Rose") || (PlanterField%A_Index% = "Mountain Top")) {
-				sleep 200
-				sendinput "{" RotRight " 3}"
-			}
-			If ((PlanterField%A_Index% = "Bamboo") || (PlanterField%A_Index% = "Rose") || (PlanterField%A_Index% = "Cactus") || (PlanterField%A_Index% = "Mountain Top")) {
-				loop 3 {
-					sleep 200
-					sendinput "{" ZoomOut " 2}"
-				}
-			}
-
-			Sleep 2000
-			nm_setStatus("Screenshot", (PlanterName%A_Index% . " (" . PlanterField%A_Index% . ")"))
-			Sleep 2000
-
-			PlanterSS%A_Index%:=0
-			IniWrite 0, "settings\nm_config.ini", "Planters", "PlanterSS" A_Index
-		}
-	}
-}
-
-mp_PlantPlanter(PlanterIndex) {
-	Global
-	Local CycleIndex, MFieldName, MPlanterName, planterPos, pBMScreen, imgPos, field, k, v, hwnd
-	Static MHarvestIntervalValue := Map("30 mins", 0.5
-		, "1 hour", 1
-		, "2 hours", 2
-		, "3 hours", 3
-		, "4 hours", 4
-		, "5 hours", 5
-		, "6 hours", 6)
-	, MFieldNectars := Map("Dandelion", "Comforting"
-		, "Bamboo", "Comforting"
-		, "Pine Tree", "Comforting"
-		, "Coconut", "Refreshing"
-		, "Strawberry", "Refreshing"
-		, "Blue Flower", "Refreshing"
-		, "Pineapple", "Satisfying"
-		, "Sunflower", "Satisfying"
-		, "Pumpkin", "Satisfying"
-		, "Stump", "Motivating"
-		, "Spider", "Motivating"
-		, "Mushroom", "Motivating"
-		, "Rose", "Motivating"
-		, "Pepper", "Invigorating"
-		, "Mountain Top", "Invigorating"
-		, "Clover", "Invigorating"
-		, "Cactus", "Invigorating")
-
-	nm_updateAction("Planters")
-
-	Loop MSlot%PlanterIndex%MaxCycle {
-		CycleIndex := PlanterManualCycle%PlanterIndex%
-		MFieldName := MSlot%PlanterIndex%Cycle%CycleIndex%Field
-		MPlanterName := (StrReplace(MSlot%PlanterIndex%Cycle%CycleIndex%Planter, " ") (MSlot%PlanterIndex%Cycle%CycleIndex%Planter = "Planter Of Plenty" ? "" : "Planter"))
-		If (PlanterField1 = MFieldName || PlanterField2 = MFieldName || PlanterField3 = MFieldName || PlanterName1 = MPlanterName || PlanterName2 = MPlanterName || PlanterName3 = MPlanterName) {
-			PlanterManualCycle%PlanterIndex% := Mod(PlanterManualCycle%PlanterIndex%, MSlot%PlanterIndex%MaxCycle) + 1
-			mp_UpdateCycles()
-		} Else
-			Break
-		If (A_Index = MSlot%PlanterIndex%MaxCycle)
-			Return
-	}
-
-	nm_setShiftLock(0)
-
-	nm_Reset()
-	nm_OpenMenu("itemmenu")
-	nm_setStatus("Traveling", MPlanterName " (" MFieldName ")")
-	nm_gotoPlanter(MFieldName, 0)
-
-	ActivateRoblox()
-	GetRobloxClientPos()
-
-	planterPos := nm_InventorySearch(MPlanterName, "up", 4) ;~ new function
-
-	if (planterPos = 0) ; planter not in inventory
-	{
-		nm_setStatus("Missing", MPlanterName)
-		return 0
-	}
-	else
-		MouseMove windowX+planterPos[1], windowY+planterPos[2]
-
-	KeyWait "F14", "T120 L" ; wait for gotoPlanter finish
-	nm_endWalk()
-
-	nm_setStatus("Placing", MPlanterName)
-	hwnd := GetRobloxHWND()
-	offsetY := GetYOffset(hwnd)
-	Loop 10
-	{
-		GetRobloxClientPos(hwnd)
-		pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY+offsetY+150 "|" windowWidth//2 "|" Max(480, windowHeight-offsetY-150))
-
-		if (A_Index = 1)
-		{
-			; wait for red vignette effect to disappear
-			Loop 40
-			{
-				if (Gdip_ImageSearch(pBMScreen, bitmaps["item"], , , , 6, , 2) = 1)
-					break
-				else
-				{
-					if (A_Index = 40)
-					{
-						Gdip_DisposeImage(pBMScreen)
-						nm_setStatus("Missing", MPlanterName)
-						return 0
-					}
-					else
-					{
-						Sleep 50
-						Gdip_DisposeImage(pBMScreen)
-						pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY+offsetY+150 "|" windowWidth//2 "|" Max(480, windowHeight-offsetY-150))
-					}
-				}
-			}
-		}
-
-		if ((Gdip_ImageSearch(pBMScreen, bitmaps[MPlanterName], &planterPos, , , 306, , 10, , 5) != 1) || (Gdip_ImageSearch(pBMScreen, bitmaps["yes"], , windowWidth//2-250, , , , 2, , 2) = 1)) {
-			Gdip_DisposeImage(pBMScreen)
-			break
-		}
-		Gdip_DisposeImage(pBMScreen)
-
-		MouseClickDrag "Left", windowX+30, windowY+SubStr(planterPos, InStr(planterPos, ",")+1)+190, windowX+windowWidth//2, windowY+windowHeight//2, 5
-		Sleep 200
-	}
-	Loop 50
-	{
-		GetRobloxClientPos(hwnd)
-		loop 3 {
-			pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-250 "|" windowY+windowHeight//2-52 "|500|150")
-			if (Gdip_ImageSearch(pBMScreen, bitmaps["yes"], &pos, , , , , 2, , 2) = 1) {
-				MouseMove windowX+windowWidth//2-250+SubStr(pos, 1, InStr(pos, ",")-1), windowY+windowHeight//2-52+SubStr(pos, InStr(pos, ",")+1)
-				Sleep 150
-				Click
-				sleep 100
-				Gdip_DisposeImage(pBMScreen)
-				MouseMove windowX+350, windowY+offsetY+100
-				break 2
-			}
-			Gdip_DisposeImage(pBMScreen)
-			Sleep 50 ; delay in case of lag
-		}
-
-		if (A_Index = 50) {
-			nm_setStatus("Missing", MPlanterName)
-			return 0
-		}
-
-		Sleep 100
-	}
-
-	Loop 10
-	{
-		Sleep 100
-		imgPos := nm_imgSearch("3Planters.png",30,"lowright")
-		If (imgPos[1] = 0){
-			nm_setStatus("Error", "3 Planters already placed!")
-			Sleep 500
-			return 3
-		}
-		imgPos := nm_imgSearch("planteralready.png",30,"lowright")
-		If (imgPos[1] = 0){
-			return 2
-		}
-		imgPos := nm_imgSearch("standing.png",30,"lowright")
-		If (imgPos[1] = 0){
-			return 4
+			return true
 		}
 	}
 
-	PlanterName%PlanterIndex% := MPlanterName
-	PlanterField%PlanterIndex% := MFieldName
-	PlanterNectar%PlanterIndex% := MFieldNectars[StrTitle(MFieldName)]
-	PlanterGlitterC%PlanterIndex% := MSlot%PlanterIndex%Cycle%CycleIndex%Glitter
-	PlanterGlitter%PlanterIndex% := 0
-	if ((PlanterHarvestFull%PlanterIndex% := MSlot%PlanterIndex%Cycle%CycleIndex%AutoFull) = "Full") {
-		field := StrReplace(PlanterField%PlanterIndex%, " ")
-		for k,v in %field%Planters {
-			if (v[1] = PlanterName%PlanterIndex%) {
-				PlanterHarvestTime%PlanterIndex% := nowUnix() + Round(v[4] * 3600)
-				break
-			}
-		}
-	} else {
-		PlanterHarvestTime%PlanterIndex% := nowUnix() + Integer(3600 * MHarvestIntervalValue[MHarvestInterval])
-		Loop 3
-			If (PlanterHarvestTime%A_Index% < PlanterHarvestTime%PlanterIndex% && PlanterHarvestTime%A_Index% > PlanterHarvestTime%PlanterIndex% - 300)
-				PlanterHarvestTime%PlanterIndex% := PlanterHarvestTime%A_Index%
-	}
-
-	IniWrite PlanterName%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterName" PlanterIndex
-	IniWrite PlanterField%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterField" PlanterIndex
-	IniWrite PlanterNectar%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterNectar" PlanterIndex
-	IniWrite PlanterGlitter%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterGlitter" PlanterIndex
-	IniWrite PlanterGlitterC%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterGlitterC" PlanterIndex
-	IniWrite PlanterHarvestFull%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterHarvestFull" PlanterIndex
-	IniWrite PlanterHarvestTime%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" PlanterIndex
-
-	If (nowUnix() - LastGlitter >= 900 && PlanterGlitterC%PlanterIndex% && !PlanterGlitter%PlanterIndex%)
-		mp_UseGlitter(PlanterIndex, 1)
-
-	return 1
-}
-
-mp_UseGlitter(PlanterIndex, atField:=0) {
-	Global
-	Local pBMScreen, glitterPos
-
-	nm_setShiftLock(0)
-
-	if (atField = 0) {
-		nm_Reset()
-		nm_OpenMenu("itemmenu")
-		nm_setStatus("Traveling", "Glitter: " PlanterName%PlanterIndex% " (" PlanterField%PlanterIndex% ")")
-		nm_gotoPlanter(PlanterField%PlanterIndex%, 0)
-	}
-
-	glitterPos := nm_InventorySearch("glitter")
-
-	if (glitterPos = 0) ; glitter not in inventory
-	{
-		nm_setStatus("Missing", "Glitter")
-		return 0
-	}
-	else
-	{
-		GetRobloxClientPos()
-		MouseMove windowX+glitterPos[1], windowY+glitterPos[2]
-	}
-
-	KeyWait "F14", "T120 L" ; wait for gotoPlanter finish
-	nm_endWalk()
-
-	hwnd := GetRobloxHWND()
-	offsetY := GetYOffset(hwnd)
-	Loop 10
-	{
-		GetRobloxClientPos(hwnd)
-		pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY+offsetY+150 "|" windowWidth//2 "|" Max(480, windowHeight-offsetY-150))
-
-		if (A_Index = 1)
-		{
-			; wait for red vignette effect to disappear
-			Loop 40
-			{
-				if (Gdip_ImageSearch(pBMScreen, bitmaps["item"], , , , 6, , 2) = 1)
-					break
-				else
-				{
-					if (A_Index = 40)
-					{
-						Gdip_DisposeImage(pBMScreen)
-						nm_setStatus("Missing", "Glitter")
-						return 0
-					}
-					else
-					{
-						Sleep 50
-						Gdip_DisposeImage(pBMScreen)
-						pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY+offsetY+150 "|306|" Max(480, windowHeight-offsetY-150))
-					}
-				}
-			}
-		}
-
-		if ((Gdip_ImageSearch(pBMScreen, bitmaps["glitter"], &glitterPos, , , 306, , 10, , 5) != 1)) {
-			Gdip_DisposeImage(pBMScreen)
-			break
-		}
-		Gdip_DisposeImage(pBMScreen)
-
-		MouseClickDrag "Left", windowX+30, windowY+SubStr(glitterPos, InStr(glitterPos, ",")+1)+190, windowX+windowWidth//2, windowY+windowHeight//2, 5
-		Sleep 200
-	}
-
-	nm_setStatus("Boosted", "Glitter: " PlanterName%PlanterIndex%)
-	LastGlitter:=nowUnix()
-	IniWrite LastGlitter, "settings\nm_config.ini", "Boost", "LastGlitter"
-	PlanterGlitter%PlanterIndex% := LastGlitter
-	PlanterHarvestTime%PlanterIndex% := nowUnix() + Integer((PlanterHarvestTime%PlanterIndex% - nowUnix()) * 0.75)
-	IniWrite PlanterGlitter%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterGlitter" PlanterIndex
-	IniWrite PlanterHarvestTime%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" PlanterIndex
-}
-
-mp_HarvestPlanter(PlanterIndex) {
-	Global
-	Local CycleIndex, MPlanterName, MFieldName, findPlanter, planterPos, pBMScreen, hwnd
-
-	nm_updateAction("Planters")
-
-	MPlanterName := PlanterName%PlanterIndex%
-	MFieldName := PlanterField%PlanterIndex%
-
-	nm_setShiftLock(0)
-	nm_Reset(nm_Reset(1, ((MFieldName = "Rose") || (MFieldName = "Pine Tree") || (MFieldName = "Pumpkin") || (MFieldName = "Cactus") || (MFieldName = "Spider")) ? min(20000, (60-HiveBees)*1000) : 0))
-
-	nm_setStatus("Traveling", MPlanterName . " (" . MFieldName . ")")
-	nm_gotoPlanter(MFieldName)
-	if ((!MPuffModeA) || (!MPuffMode%PlanterIndex%) || (PlanterHarvestNow%PlanterIndex%))
-		nm_setStatus("Collecting", (MPlanterName . " (" . MFieldName . ")"))
-	else
-		nm_setStatus("Checking", (MPlanterName . " (" . MFieldName . ")"))
-	while ((A_Index <= 5) && !(findPlanter := (nm_imgSearch("e_button.png",10)[1] = 0)))
-		Sleep 200
-	if (findPlanter = 0) {
-		nm_setStatus("Searching", (MPlanterName . " (" . MFieldName . ")"))
-		findPlanter := nm_searchForE()
-	}
-	if (findPlanter = 0) {
-		;check for phantom planter
-		nm_setStatus("Checking", "Phantom Planter: " . MPlanterName)
-
-		planterPos := nm_InventorySearch(MPlanterName, "up", 4) ;~ new function
-
-		if (planterPos != 0) { ; found planter in inventory planter is a phantom
-			nm_setStatus("Found", MPlanterName . ". Clearing Data.")
-
-			;reset disable auto harvest values if phantom planter
-			PlanterHarvestNow%PlanterIndex% := 0
-			IniWrite PlanterHarvestNow%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterHarvestNow" PlanterIndex
-			MPlanterSmoking%PlanterIndex% := 0
-			IniWrite MPlanterSmoking%PlanterIndex%, "settings\nm_config.ini", "Planters", "MPlanterSmoking" PlanterIndex
-
-			;reset values
-			CycleIndex := PlanterManualCycle%PlanterIndex%
-			if ((MPlanterName = (StrReplace(MSlot%PlanterIndex%Cycle%CycleIndex%Planter, " ") (MSlot%PlanterIndex%Cycle%CycleIndex%Planter = "Planter Of Plenty" ? "" : "Planter"))) && (MFieldName = MSlot%PlanterIndex%Cycle%CycleIndex%Field)) {
-				PlanterManualCycle%PlanterIndex% := Mod(PlanterManualCycle%PlanterIndex%, MSlot%PlanterIndex%MaxCycle) + 1
-				mp_UpdateCycles()
-			}
-
-			PlanterName%PlanterIndex% := "None"
-			PlanterField%PlanterIndex% := "None"
-			PlanterNectar%PlanterIndex% := "None"
-			PlanterGlitterC%PlanterIndex% := 0
-			PlanterGlitter%PlanterIndex% := 0
-			PlanterHarvestFull%PlanterIndex% := ""
-			PlanterHarvestTime%PlanterIndex% := 2147483647
-
-			IniWrite PlanterName%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterName" PlanterIndex
-			IniWrite PlanterField%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterField" PlanterIndex
-			IniWrite PlanterNectar%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterNectar" PlanterIndex
-			IniWrite PlanterGlitter%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterGlitter" PlanterIndex
-			IniWrite PlanterGlitterC%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterGlitterC" PlanterIndex
-			IniWrite PlanterHarvestFull%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterHarvestFull" PlanterIndex
-			IniWrite PlanterHarvestTime%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" PlanterIndex
-		}
-
-		return 1
-	}
-	else if ((MPuffModeA = 1) && (MPuffMode%PlanterIndex% = 1) && (PlanterHarvestNow%PlanterIndex% != 1)) {
-		; screenshot and set to hold instead of harvest, if auto harvest is disabled for the slot, and the user hasn't selected to release it by remote control
-		Sleep 200 ; wait for game to update frame
-		nm_PlanterTimeUpdate(MFieldName)
-		sleep 1000
-		If (nowUnix() >= PlanterHarvestTime%PlanterIndex%) {
-			nm_setStatus("Holding", (MPlanterName . " (" . MFieldName . ")"))
-			Sleep 2000
-			MPlanterHold%PlanterIndex% := 1
-			IniWrite MPlanterHold%PlanterIndex%, "settings\nm_config.ini", "Planters", "MPlanterHold" PlanterIndex
-		}
-		return 1
-	}
-	else {
-		sendinput "{" SC_E " down}"
-		Sleep 100
-		sendinput "{" SC_E " up}"
-
-		hwnd := GetRobloxHWND()
-		offsetY := GetYOffset(hwnd)
-		Loop 50
-		{
-			GetRobloxClientPos(hwnd)
-			pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-200 "|" windowY+offsetY+36 "|200|120")
-			if (Gdip_ImageSearch(pBMScreen, bitmaps["e_button"], , , , , , 2, , 6) = 0) {
-				Gdip_DisposeImage(pBMScreen)
-				break
-			}
-			Gdip_DisposeImage(pBMScreen)
-
-			Sleep 100
-
-			if (A_Index = 50)
-				return 0
-		}
-
-		Sleep 50 ; wait for game to update frame
-		GetRobloxClientPos(hwnd)
-		if ((PlanterHarvestFull%PlanterIndex% == "Full") && !PlanterHarvestNow%PlanterIndex%) {
-			loop 3 {
-				pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-250 "|" windowY+windowHeight//2-52 "|500|150")
-				if (Gdip_ImageSearch(pBMScreen, bitmaps["no"], &pos, , , , , 2, , 3) = 1) {
-					MouseMove windowX+windowWidth//2-250+SubStr(pos, 1, InStr(pos, ",")-1), windowY+windowHeight//2-52+SubStr(pos, InStr(pos, ",")+1)
-					Sleep 150
-					Click
-					sleep 100
-					MouseMove windowX+350, windowY+offsetY+100
-					If PlanterHarvestNow%PlanterIndex%
-						IniWrite 0, "settings\nm_config.ini", "Planters", "PlanterHarvestNow" PlanterIndex
-					Gdip_DisposeImage(pBMScreen)
-					nm_PlanterTimeUpdate(MFieldName)
-					return 2
-				}
-				Gdip_DisposeImage(pBMScreen)
-				Sleep 50 ; delay in case of lag
-			}
-		}
-		else {
-			loop 3 {
-				pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-250 "|" windowY+windowHeight//2-52 "|500|150")
-				if (Gdip_ImageSearch(pBMScreen, bitmaps["yes"], &pos, , , , , 2, , 2) = 1) {
-					MouseMove windowX+windowWidth//2-250+SubStr(pos, 1, InStr(pos, ",")-1), windowY+windowHeight//2-52+SubStr(pos, InStr(pos, ",")+1)
-					Sleep 150
-					Click
-					sleep 100
-					Gdip_DisposeImage(pBMScreen)
-					MouseMove windowX+350, windowY+offsetY+100
-					break
-				}
-				Gdip_DisposeImage(pBMScreen)
-				Sleep 50 ; delay in case of lag
-			}
-		}
-
-		PlanterHarvestNow%PlanterIndex% := 0
-		IniWrite PlanterHarvestNow%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterHarvestNow" PlanterIndex
-		MPlanterSmoking%PlanterIndex% := 0
-		IniWrite MPlanterSmoking%PlanterIndex%, "settings\nm_config.ini", "Planters", "MPlanterSmoking" PlanterIndex
-
-		;reset values
-		CycleIndex := PlanterManualCycle%PlanterIndex%
-		if ((MPlanterName = (StrReplace(MSlot%PlanterIndex%Cycle%CycleIndex%Planter, " ") (MSlot%PlanterIndex%Cycle%CycleIndex%Planter = "Planter Of Plenty" ? "" : "Planter"))) && (MFieldName = MSlot%PlanterIndex%Cycle%CycleIndex%Field)) {
-			PlanterManualCycle%PlanterIndex% := Mod(PlanterManualCycle%PlanterIndex%, MSlot%PlanterIndex%MaxCycle) + 1
-			mp_UpdateCycles()
-		}
-
-		PlanterName%PlanterIndex% := "None"
-		PlanterField%PlanterIndex% := "None"
-		PlanterNectar%PlanterIndex% := "None"
-		PlanterGlitterC%PlanterIndex% := 0
-		PlanterGlitter%PlanterIndex% := 0
-		PlanterHarvestFull%PlanterIndex% := ""
-		PlanterHarvestTime%PlanterIndex% := 2147483647
-
-		IniWrite PlanterName%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterName" PlanterIndex
-		IniWrite PlanterField%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterField" PlanterIndex
-		IniWrite PlanterNectar%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterNectar" PlanterIndex
-		IniWrite PlanterGlitter%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterGlitter" PlanterIndex
-		IniWrite PlanterGlitterC%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterGlitterC" PlanterIndex
-		IniWrite PlanterHarvestFull%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterHarvestFull" PlanterIndex
-		IniWrite PlanterHarvestTime%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" PlanterIndex
-
-		TotalPlantersCollected:=TotalPlantersCollected+1
-		SessionPlantersCollected:=SessionPlantersCollected+1
-		PostSubmacroMessage("StatMonitor", 0x5555, 4, 1)
-		IniWrite TotalPlantersCollected, "settings\nm_config.ini", "Status", "TotalPlantersCollected"
-		IniWrite SessionPlantersCollected, "settings\nm_config.ini", "Status", "SessionPlantersCollected"
-		;gather loot
-		if (MGatherPlanterLoot = 1)
-			{
-				nm_setStatus("Looting", MPlanterName . " Loot")
-				Sleep 1000
-				nm_Move(1500*round(18/MoveSpeedNum, 2), BackKey, RightKey)
-				nm_loot(9, 5, "left")
-			}
-		if ((MConvertFullBagHarvest = 1) && (BackpackPercent >= 95))
-		{
-			; loot path end location for some fields prevents successful return to hive
-			If (MGatherPlanterLoot = 1) {
-				If (MFieldName = "Cactus") || (MFieldName = "Sunflower") {
-					sleep 200
-					nm_Move(1500*round(18/MoveSpeedNum, 6), RightKey)
-					sleep 200
-				}
-			}
-			;nm_setStatus("Holding", "Inside if MConvertFullBagHarvest=1 && BackpackPercent>=95 " (MPlanterName . " (" . MFieldName . ")")) ; //testing
-			nm_walkFrom(MFieldName)
-			DisconnectCheck()
-			nm_findHiveSlot()
-		}
-		return 1
-	}
+	return false
 }
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -22364,6 +19787,8 @@ Background(){
  */
 start(*){
 	global
+	static DigitizerReady := 0x80, TouchscreenPresent := 0x03, SM_DIGITIZER := 94
+
 	UnlockStartButton() => (MainGui["StartButton"].Enabled := 1, Hotkey(StartHotkey, "On"), nm_LockTabs(0), nm_setStatus("Error", "Incorrect Roblox Configuration"))
 
 	SetKeyDelay 100+KeyDelay
@@ -22373,10 +19798,10 @@ start(*){
 	nm_setStatus("Begin", "Macro")
 
 	;//todo: make startup errors an array
-	
+
 	for i in StrSplit(priorityListNumeric)
 		priorityList.push(defaultPriorityList[i])
-	
+
 	if !ForceStart {
 		robloxtype := nm_DetectRobloxType()
 		if RemoteStart && (robloxtype = RobloxTypes.UWP || robloxtype = RobloxTypes.NotFound) {
@@ -22398,24 +19823,31 @@ start(*){
 				(MainGui["StartButton"].Enabled := 1, Hotkey(StartHotkey, "On"), nm_LockTabs(0))
 		}
 
-		;Touchscreen WARNING @ start
-		if ((DllCall("GetSystemMetrics", "int", 94)) & 0x40 && DllCall("GetSystemMetrics", "int", 95) >= 2) {
-			if RemoteStart {
-				nm_setStatus("Error", "Touchscreen enabled, please disable it for the macro to function correctly.")
-			} else {
-				MsgBox "
-				(
-				It seems like you have Touchscreen enabled. This means the macro will NOT reset your character properly!
-
-				To fix this:
-				Press Win+S and type in 'Device Manager' -> Right-click 'HID-compliant touch screen' -> Under 'Human Interface Devices', select 'Disable Device' -> Restart your PC.
-				)", "WARNING!!", 0x1030 " T60"
+		; Touchscreen WARNING @ start
+		; @src https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getsystemmetrics
+		if !IgnoreTouchscreen {
+			Digitizer := DllCall("GetSystemMetrics", "Int", SM_DIGITIZER)
+			if (Digitizer & DigitizerReady) && (Digitizer & TouchscreenPresent) {
+				if RemoteStart
+					nm_setStatus("Error", "Touchscreen enabled, please disable it for the macro to function correctly.")
+				else
+					IgnoreTouchscreen := nm_DisplayWarning("Touchscreen",
+						"Touchscreen is enabled. This can prevent the macro from resetting your character.`n`n"
+						. "Open Device Manager, expand Human Interface Devices, right-click HID-compliant touch screen, select Disable device, then restart your PC.",
+						"IgnoreTouchscreen")
 			}
 		}
 
-		
+		if !IgnoreHDR && nm_isHDREnabled() {
+			local hdrWarning := "HDR is enabled and may interfere with image detection. Turn off HDR in Windows Settings > System > Display."
+			if RemoteStart
+				nm_setStatus("Warning", hdrWarning)
+			else
+				IgnoreHDR := nm_DisplayWarning("HDR", hdrWarning, "IgnoreHDR")
+		}
+
 		;Auto Field Boost WARNING @ start
-		;nm_SetStatus("Debug", "AFB" AutoFieldBoostActive " RC" RemoteStart " Force" ForceStart) 
+		;nm_SetStatus("Debug", "AFB" AutoFieldBoostActive " RC" RemoteStart " Force" ForceStart)
 		if AutoFieldBoostActive {
 			local futureDice  := (AFBDiceEnable ? (AFBDiceLimitEnable ? (AFBDiceLimit-AFBdiceUsed) : 'All') : 'None')
 			local futureGlitter  := (AFBGlitterEnable ? (AFBGlitterLimitEnable ? (AFBGlitterLimit-AFBglitterUsed) : 'All') : 'None')
@@ -22427,7 +19859,7 @@ start(*){
 				If you continue the following quantity of items can be used:
 				Dice: " futureDice "
 				Glitter: " futureGlitter "
-	
+
 				HIGHLY RECOMMENDED:
 				Disable any non-essential tasks such as quests, bug runs, stingers, etc. Any time away from your gathering field can result in the loss of your field boost."
 				), "WARNING!!", 257 " T30"
@@ -22481,8 +19913,8 @@ start(*){
 			else
 				nm_setStatus("Warning",
 					(StickerStackHive + StickerStackCub > 0) ? ("`nSticker Stack is enabled. Unwanted stickers may be donated.`nYou have also enabled **VALUABLE STICKERS:**"
-					(StickerStackHive ? "`n- **__Hive Skins__**" : "") 
-					(StickerStackCub ? "`n- **__Cub Skins__**" : "") 
+					(StickerStackHive ? "`n- **__Hive Skins__**" : "")
+					(StickerStackCub ? "`n- **__Cub Skins__**" : "")
 					(StickerStackVoucher ? "`n- **__Vouchers__**" : ""))
 				: "")
 		}
@@ -22490,7 +19922,7 @@ start(*){
 		if AnnounceGuidingStar
 			if !RemoteStart
 				nm_AnnounceGuidWarn(MainGui["AnnounceGuidingStar"])
-			else 
+			else
 				nm_setStatus("Warning","`nAnnounce Guiding Star is enabled. Make sure you are in a private server.")
 	}
 	ActivateRoblox()
@@ -22503,7 +19935,7 @@ start(*){
 		;check UIPI
 		try PostMessage 0x100, 0x7, 0, , "ahk_id " hRoblox
 		catch {
-			if !RemoteStart 
+			if !RemoteStart
 				MsgBox "
 				(
 				Your Roblox window is run as admin, but the macro is not!
@@ -22517,7 +19949,7 @@ start(*){
 		}
 		try PostMessage 0x101, 0x7, 0xC0000000, , "ahk_id " hRoblox
 		if (offsetfail = 1)
-			if !RemoteStart 
+			if !RemoteStart
 				MsgBox "
 				(
 				Unable to detect in-game GUI offset!
@@ -22530,7 +19962,7 @@ start(*){
 
 				Join our Discord server for support and our Knowledge Base post on this topic (Unable to detect in-game GUI offset)!
 				)", "WARNING!!", 0x1030 " T60"
-			else 
+			else
 				nm_setStatus("Error","`nUnable to detect in-game GUI offset! Please check that all of your settings are correct.")
 	}
 	nm_OpenMenu()
@@ -22541,7 +19973,7 @@ start(*){
 		try PostMessage 0x5552, 23, MacroState
 	if WinExist("Heartbeat.ahk ahk_class AutoHotkey")
 		try PostMessage 0x5552, 23, MacroState
-	if WinExist("background.ahk ahk_class AutoHotkey")
+	if WinExist("Background.ahk ahk_class AutoHotkey")
 		try PostMessage 0x5552, 23, MacroState
 	DetectHiddenWindows 0
 	;set stats
@@ -22638,7 +20070,7 @@ start(*){
 	;start ancillary macros
 	try run
 	(
-	'"' exe_path32 '" /script "' A_WorkingDir '\submacros\background.ahk" "' 0 '" "' 0 '" "' StingerCheck '" "' 0 '" '
+	'"' exe_path32 '" /script "' A_WorkingDir '\submacros\Background.ahk" "' 0 '" "' 0 '" "' StingerCheck '" "' 0 '" '
 	'"' AnnounceGuidingStar '" "' ReconnectInterval '" "' ReconnectHour '" "' ReconnectMin '" "' EmergencyBalloonPingCheck '" "' ConvertBalloon '" "' NightMemoryMatchCheck '" "' 0 '"'
 	)
 	;(re)start stat monitor
@@ -22714,7 +20146,7 @@ nm_Pause(*){
 			try PostMessage 0x5552, 23, MacroState
 		if WinExist("Heartbeat.ahk ahk_class AutoHotkey")
 			try PostMessage 0x5552, 23, MacroState
-		if WinExist("background.ahk ahk_class AutoHotkey")
+		if WinExist("Background.ahk ahk_class AutoHotkey")
 			try PostMessage 0x5552, 23, MacroState
 		youDied:=0
 		;manage runtimes
@@ -22739,7 +20171,7 @@ nm_Pause(*){
 			try PostMessage 0x5552, 23, MacroState
 		if WinExist("Heartbeat.ahk ahk_class AutoHotkey")
 			try PostMessage 0x5552, 23, MacroState
-		if WinExist("background.ahk ahk_class AutoHotkey")
+		if WinExist("Background.ahk ahk_class AutoHotkey")
 			try PostMessage 0x5552, 23, MacroState
 		PauseState:=state
 		PauseObjective:=objective

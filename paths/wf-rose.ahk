@@ -4,9 +4,9 @@ nm_Walk(8, RightKey)
 send "{" RotLeft " 2}"
 nm_Walk(35, LeftKey)
 nm_Walk(41, FwdKey)
-nm_Walk(9, LeftKey)
+nm_Walk(12, LeftKey)
 nm_Walk(28, FwdKey)
-nm_Walk(8, LeftKey)
+nm_Walk(5, LeftKey)
 nm_Walk(6, FwdKey, LeftKey)
 nm_Walk(6, FwdKey)
 nm_Walk(1.5, BackKey) ;walk backwards to avoid thicker hives

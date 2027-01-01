@@ -32,6 +32,7 @@ Walk(18)
 send "{space down}"
 HyperSleep(200)
 send "{space up}"
+nm_Walk(4, Rightkey)
 Walk(20)
 Send "{" RightKey " down}"
 Walk(9)

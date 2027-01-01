@@ -37,10 +37,9 @@ GetRobloxHWND()
 		return 0
 }
 
-; Finds the y-offset of GUI elements in the current Roblox window
-; Image is specific to BSS but can be altered for use in other games
-; Optionally takes a known window handle to skip GetRobloxHWND call
-; Returns: offset (integer), defaults to 0 on fail (ByRef param fail is then set to 1, else 0)
+/**
+ * @author SP
+ */
 GetYOffset(hwnd?, &fail?)
 {
 	static hRoblox := 0, offset := 0
@@ -86,7 +85,6 @@ GetYOffset(hwnd?, &fail?)
 	else
 		return 0
 }
-
 ; Returns: 1 = successful; 0 = TargetError
 ActivateRoblox()
 {

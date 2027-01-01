@@ -31,6 +31,8 @@ if (A_Args.Length = 0)
 	ExitApp
 }
 
+DllCall("SetWindowText", "Ptr", A_ScriptHwnd, "Str", A_ScriptDir "\Background.ahk")
+
 ;initialization
 resetTime:=LastState:=LastConvertBalloon:=nowUnix()
 state:=0

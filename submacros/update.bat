@@ -42,6 +42,14 @@ del /f /q "%temp%\%~nx1" >nul
 echo %yellow%Deleted successfully^^!%reset%
 echo:
 
+for %%F in (AutoHotkey32.exe AutoHotkey64.exe natro_macro.ahk) do (
+    if not exist "!folder!\submacros\%%F" (
+        echo %red%Missing %%F in the update. Previous installation left unchanged.%reset%
+        pause
+        exit /b 1
+    )
+)
+
 :: copy importables from previous version
 (if exist "%~2\" (
     :: copy settings

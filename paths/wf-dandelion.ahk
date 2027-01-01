@@ -1,6 +1,7 @@
 ﻿send "{" RotRight " 2}"
 nm_Walk(13.5, FwdKey)
 nm_Walk(42, RightKey) ; 33
+nm_Walk(8, LeftKey)
 nm_Walk(28, FwdKey)
 nm_Walk(1.5, BackKey) ;walk backwards to avoid thicker hives
 nm_Walk(35, RightKey) ;walk to ramp

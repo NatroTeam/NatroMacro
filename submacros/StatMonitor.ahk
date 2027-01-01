@@ -17,9 +17,11 @@ You should have received a copy of the license along with Natro Macro. If not, p
 #Include "%A_ScriptDir%\..\lib"
 #Include "Gdip_All.ahk"
 #Include "Gdip_ImageSearch.ahk"
+#Include "DigitDetection.ahk"
 #Include "Roblox.ahk"
 #Include "DurationFromSeconds.ahk"
 #Include "nowUnix.ahk"
+#Include "OCRInit.ahk"
 
 #Warn VarUnset, Off
 
@@ -46,7 +48,7 @@ Gdip_SetInterpolationMode(G, 7)
 ; store buff icons for drawing
 (buff_bitmaps := Map()).CaseSense := 0
 (bitmaps := Map()).CaseSense := 0
-buff_characters := Map()
+DigitDetection.init(A_ScriptDir "\..\lib\digit_detection64.dll")
 
 #Include "%A_ScriptDir%\..\nm_image_assets\offset\bitmaps.ahk"
 #Include "%A_ScriptDir%\..\nm_image_assets\statmonitor\bitmaps.ahk"
@@ -57,39 +59,8 @@ buff_characters := Map()
 
 ; OCR TEST
 ; check that classes needed for OCR function exist and can be created
-ocr_enabled := 1
-ocr_language := ""
-for k,v in Map("Windows.Globalization.Language","{9B0252AC-0C27-44F8-B792-9793FB66C63E}", "Windows.Graphics.Imaging.BitmapDecoder","{438CCB26-BCEF-4E95-BAD6-23A822E58D01}", "Windows.Media.Ocr.OcrEngine","{5BFFA85A-3384-3540-9940-699120D428A8}")
-{
-	CreateHString(k, &hString)
-	GUID := Buffer(16), DllCall("ole32\CLSIDFromString", "WStr", v, "Ptr", GUID)
-	result := DllCall("Combase.dll\RoGetActivationFactory", "Ptr", hString, "Ptr", GUID, "PtrP", &pClass:=0)
-	DeleteHString(hString)
-	if (result != 0)
-	{
-		ocr_enabled := 0
-		break
-	}
-}
-if (ocr_enabled = 1)
-{
-	list := ocr("ShowAvailableLanguages")
-	for lang in ["ko","en-"] ; priority list
-	{
-		Loop Parse list, "`n", "`r"
-		{
-			if (InStr(A_LoopField, lang) = 1)
-			{
-				ocr_language := A_LoopField
-				break 2
-			}
-		}
-	}
-	if (ocr_language = "")
-		if ((ocr_language := SubStr(list, 1, InStr(list, "`n")-1)) = "")
-			msgbox "No OCR supporting languages are installed on your system! Please follow the Knowledge Base guide to install a supported language as a secondary language on Windows.", "WARNING!!", 0x1030
-}
-
+OCREngine := OCRInit(&os_version, &ocr_language)
+ocr_enabled := OCREngine is OCR.Engine
 
 ; HONEY MONITORING
 ; honey_values format: (A_Min):value
@@ -104,6 +75,9 @@ honey_12h[180] := start_honey
 
 
 ; BUFF MONITORING
+buff_caps := Map("redboost", 15, "blueboost", 15, "whiteboost", 14, "focus", 13
+	, "haste", 12, "honeymark", 5, "pollenmark", 5, "bombcombo", 11)
+
 ; buff_values format: buff:{time_coefficient:value}
 (buff_values := Map()).CaseSense := 0
 for v in ["haste","melody","redboost","blueboost","whiteboost","focus","bombcombo","balloonaura","clock","jbshare","babylove","inspire","bear","pollenmark","honeymark","festivemark","popstar","comforting","motivating","satisfying","refreshing","invigorating","blessing","bloat","guiding","mondo","reindeerfetch","tideblessing"]
@@ -124,8 +98,6 @@ OnMessage(0x5554, SetStatus, 255)
 OnMessage(0x5555, IncrementStat, 255)
 OnMessage(0x5556, SetAbility, 255)
 OnMessage(0x5557, SetBackpack, 255)
-
-
 
 ; ▰▰▰▰▰▰▰▰
 ; STARTUP REPORT
@@ -416,7 +388,7 @@ Loop
 ********************************************************************************************/
 DetectBuffs()
 {
-	global buff_values, buff_characters, buff_bitmaps
+	global buff_values, buff_bitmaps
 
 	; set time value
 	time_value := (60*A_Min+A_Sec)//6
@@ -453,7 +425,7 @@ DetectBuffs()
 		}
 	}
 
-	; basic x1-x10
+	; basic
 	for v in ["focus","bombcombo","balloonaura","clock","honeymark","pollenmark","reindeerfetch"]
 	{
 		if (Gdip_ImageSearch(pBMArea, buff_bitmaps["pBM" v], &list, , InStr(v, "mark") ? 20 : 30, , 50, InStr(v, "mark") ? 6 : 0, , 7) != 1)
@@ -464,16 +436,7 @@ DetectBuffs()
 
 		x := SubStr(list, 1, InStr(list, ",")-1)
 
-		Loop 9
-		{
-			if (Gdip_ImageSearch(pBMArea, buff_characters[10-A_Index], , x-20, 15, x, 50) = 1)
-			{
-				buff_values[v][i] := (A_Index = 9) ? 10 : 10 - A_Index
-				break
-			}
-			if (A_Index = 9)
-				buff_values[v][i] := 1
-		}
+		buff_values[v][i] := ReadBuffStacks(pBMArea, x, buff_caps.Get(v, 10))
 	}
 
 	; mondo
@@ -487,16 +450,7 @@ DetectBuffs()
 
 		x := SubStr(list, 1, InStr(list, ",")-1)
 
-		Loop 9
-		{
-			if (Gdip_ImageSearch(pBMArea, buff_characters[10-A_Index], , x+16, 20, x+36, 46) = 1)
-			{
-				buff_values[v][i] := (A_Index = 9) ? 10 : 10 - A_Index
-				break
-			}
-			if (A_Index = 9)
-				buff_values[v][i] := 1
-		}
+		buff_values[v][i] := ReadBuffStacks(pBMArea, x)
 	}
 
 	; melody / haste
@@ -511,29 +465,18 @@ DetectBuffs()
 		if ((s := Gdip_ImageSearch(pBMArea, buff_bitmaps["pBMMelody"], , x+2, 15, x+34, 40, 12)) != 1)
 		{
 			if !buff_values["haste"].Has(i)
-			{
-				Loop 9
-				{
-					if (Gdip_ImageSearch(pBMArea, buff_characters[10-A_Index], , x+6, 15, x+44, 50) = 1)
-					{
-						buff_values["haste"][i] := (A_Index = 9) ? 10 : 10 - A_Index
-						break
-					}
-					if (A_Index = 9)
-						buff_values["haste"][i] := 1
-				}
-			}
+				buff_values["haste"][i] := ReadBuffStacks(pBMArea, x, buff_caps["haste"])
 		}
 		else if (s = 1)
 			buff_values["melody"][i] := 1
 
-		x += 44
+		x += 38
 	}
 	for v in ["melody","haste"]
 		if !buff_values[v].Has(i)
 			buff_values[v][i] := 0
 
-	; colour boost x1-x10
+	; colour boost
 	x := windowWidth
 	Loop 3
 	{
@@ -554,16 +497,7 @@ DetectBuffs()
 		Gdip_DisposeImage(pBMPxRed), Gdip_DisposeImage(pBMPxBlue)
 
 		; find stack number
-		Loop 9
-		{
-			if Gdip_ImageSearch(pBMArea, buff_characters[10-A_Index], , x-20, 15, x, 50)
-			{
-				buff_values[v][i] := (A_Index = 9) ? 10 : 10 - A_Index
-				break
-			}
-			if (A_Index = 9)
-				buff_values[v][i] := 1
-		}
+		buff_values[v][i] := ReadBuffStacks(pBMArea, x, buff_caps[v])
 
 		x -= 2*y-53 ; take away width of buff square to prevent duplication
 	}
@@ -587,38 +521,7 @@ DetectBuffs()
 
 		x := SubStr(list, 1, InStr(list, ",")-1)
 
-		(digits := Map()).Default := ""
-
-		Loop 10
-		{
-			n := 10-A_Index
-			if ((n = 1) || (n = 3))
-				continue
-			Gdip_ImageSearch(pBMArea, buff_characters[n], &list:="", ((v = "blessing") ? x+8 : x-20), 15, ((v = "blessing") ? x+36 : x), 50, 1, , 5, 5, , "`n")
-			Loop Parse list, "`n"
-				if (A_Index & 1)
-					digits[Integer(A_LoopField)] := n
-		}
-
-		for m,n in [1,3]
-		{
-			Gdip_ImageSearch(pBMArea, buff_characters[n], &list:="", ((v = "blessing") ? x+8 : x-20), 15, ((v = "blessing") ? x+36 : x), 50, 1, , 5, 5, , "`n")
-			Loop Parse list, "`n"
-			{
-				if (A_Index & 1)
-				{
-					if (((n = 1) && (digits[A_LoopField - 5] = 4)) || ((n = 3) && (digits[A_LoopField - 1] = 8)))
-						continue
-					digits[Integer(A_LoopField)] := n
-				}
-			}
-		}
-
-		num := ""
-		for x,y in digits
-			num .= y
-
-		buff_values[v][i] := num ? Min(num, (v = "inspire" ? 50 : 100)) : 1
+		buff_values[v][i] := ReadBuffStacks(pBMArea, x, v = "inspire" ? 50 : 100)
 	}
 
 	; scaled
@@ -672,70 +575,104 @@ DetectBuffs()
 	return str
 }
 
+/**
+ * 
+ * @description: returns the digit in the buffs stack.
+ * @param {Ptr} pBMArea pBitmap in which the digits are contained
+ * @param {Integer} cap the maximum allowed detection. 10 default, more allowed
+ * because combos allow for higher stacks for select buffs.
+ * @param {Integer} x buff bitmap found at
+ * @author ninjubaer
+ * @returns {Integer} stack
+ */
+ReadBuffStacks(pBMArea, x, cap := 10)
+{
+	x := x // 38 * 38
+	stacks := DigitDetection.ReadMultiplier(pBMArea, x, 18, Min(38, windowWidth - x), 26)
+	return (IsInteger(stacks) && stacks >= 1 && stacks <= cap) ? Integer(stacks) : 1
+}
+
 /********************************************************************
 * @description: uses OCR to detect the current honey value in BSS
 * @returns: (string) current honey value or (integer) 0 on failure
 * @note function is a WIP, and OCR readings are not 100% reliable!
-* @author SP
+* @author SP, Myurius
 ********************************************************************/
-DetectHoney()
-{
+DetectHoney() {
 	global honey_values, start_honey, start_time, ocr_language
+	static BrightnessContrast := 5, brightness := -80, contrast := 30, InterpolationMode := 2
 
 	; check roblox window exists
-	hwnd := GetRobloxHWND()
-	GetRobloxClientPos(hwnd), offsetY := GetYOffset(hwnd)
-	if !(windowHeight >= 500)
+	HWND := GetRobloxHWND()
+	GetRobloxClientPos(HWND)
+	offsetY := GetYOffset(HWND)
+	if windowWidth < 500
 		return 0
 
 	; initialise array to store detected values and get bitmap and effect ready
 	detected := Map()
-	pBM := Gdip_BitmapFromScreen(windowX+windowWidth//2-241 "|" windowY+offsetY "|140|36")
-	pEffect := Gdip_CreateEffect(5,-80,30)
+	pBM := Gdip_BitmapFromScreen(windowX + windowWidth // 2 - 241 "|" windowY + offsetY "|140|36")
+	pEffect := Gdip_CreateEffect(BrightnessContrast, brightness, contrast)
 
 	; detect honey, enlarge image if necessary
-	Loop 25
-	{
-		i := A_Index
-		Loop 2
-		{
-			pBMNew := Gdip_ResizeBitmap(pBM, ((A_Index = 1) ? (250 + i * 20) : (750 - i * 20)), 36 + i * 4, 2)
+	loop 25 {
+		index := A_Index
+		loop 2 {
+			newWidth := A_Index = 1 ? 250 + index * 20 : 750 - index * 20
+			newHeight := 36 + index * 4
+			pBMNew := Gdip_ResizeBitmap(pBM, newWidth, newHeight, InterpolationMode)
 			Gdip_BitmapApplyEffect(pBMNew, pEffect)
-			hBM := Gdip_CreateHBITMAPFromBitmap(pBMNew)
-			;Gdip_SaveBitmapToFile(pBMNew, i A_Index ".png")
-			Gdip_DisposeImage(pBMNew)
-			pIRandomAccessStream := HBitmapToRandomAccessStream(hBM)
-			DllCall("DeleteObject", "Ptr", hBM)
-			try detected[v := ((StrLen((n := RegExReplace(StrReplace(StrReplace(StrReplace(StrReplace(ocr(pIRandomAccessStream, ocr_language), "o", "0"), "i", "1"), "l", "1"), "a", "4"), "\D"))) > 0) ? n : 0)] := detected.Has(v) ? [detected[v][1]+1, detected[v][2] " " i . A_Index] : [1, i . A_Index]
+			; Gdip_SaveBitmapToFile(pBMNew, i A_Index ".png")
+			
+			try result := OCREngine.ReadFromGpBitmap(pBMNew,, true)
+			catch {
+				CleanUp(pBM, pEffect)
+				return 0
+			} else {
+				filtered := RegExReplace(
+					StrReplace(StrReplace(StrReplace(StrReplace(result, 
+					"o", "0"), "i", "1"), "l", "1"), "a", "4"), "\D"
+				)
+				if StrLen(filtered) = 0
+					filtered := 0
+				
+				if detected.Has(filtered) {
+					detected[filtered] := [detected[filtered][1] + 1, detected[filtered][2] " " index A_Index]
+				} else {
+					detected[filtered] := [1, index A_Index]
+				}
+			} finally {
+				Gdip_DisposeImage(pBMNew)
+			}
 		}
 	}
-
-	; clean up
-	Gdip_DisposeImage(pBM), Gdip_DisposeEffect(pEffect)
-	DllCall("psapi.dll\EmptyWorkingSet", "UInt", -1)
 
 	; evaluate current honey
-	current_honey := 0
-	for k,v in detected
-		if ((v[1] > 2) && (k > current_honey))
-			current_honey := k
-
-	; update honey values array and write values to ini
-	index := (A_Min = "00") ? 60 : Integer(A_Min)
-	if current_honey
-	{
-		honey_values[index] := current_honey
-		if (FileExist("settings\nm_config.ini") && IsSet(start_time))
-		{
-			session_time := DateDiff(A_Now, start_time, "S")
-			session_total := current_honey - start_honey
-			try IniWrite FormatNumber(session_total), "settings\nm_config.ini", "Status", "SessionTotalHoney"
-			try IniWrite FormatNumber(session_total*3600/session_time), "settings\nm_config.ini", "Status", "HoneyAverage"
-		}
-		return current_honey
+	currentHoney := 0
+	for key, value in detected {
+		if (value[1] > 2) && (key > currentHoney)
+			currentHoney := key
 	}
-	else
-		return 0
+	; update honey values array and write values to ini
+	index := A_Min == "00" ? 60 : Integer(A_Min)
+	if currentHoney > 0 {
+		honey_values[index] := currentHoney
+		if FileExist("settings\nm_config.ini") != "" && IsSet(start_time) {
+			sessionTime := DateDiff(A_Now, start_time, "S")
+			sessionTotal := currentHoney - start_honey
+			try IniWrite(FormatNumber(sessionTotal), "settings\nm_config.ini", "Status", "SessionTotalHoney")
+			try IniWrite(FormatNumber(sessionTotal * 3600 / sessionTime), "settings\nm_config.ini", "Status", "HoneyAverage")
+		}
+	}
+
+	CleanUp(pBM, pEffect)
+	return currentHoney
+
+	CleanUp(pBM, pEffect) {
+		Gdip_DisposeImage(pBM)
+		Gdip_DisposeEffect(pEffect)
+		DllCall("psapi.dll\EmptyWorkingSet", "ptr", -1)
+	}
 }
 
 /********************************************************************************************************
@@ -746,6 +683,7 @@ SendHourlyReport()
 {
 	global pBM, regions, stat_regions, honey_values, honey_12h, backpack_values, buff_values, buff_colors, status_changes, start_time, start_honey, stats, latest_boost, latest_winds, graph_regions, version, natro_version, os_version, bitmaps, ocr_enabled, ocr_language
 	static honey_average := 0, honey_earned := 0, convert_time := 0, gather_time := 0, other_time := 0, stats_old := [["Total Boss Kills",0],["Total Vic Kills",0],["Total Bug Kills",0],["Total Planters",0],["Quests Done",0],["Disconnects",0]]
+	static saveBitmapErrors := Map(-1, "Extension supplied is not a supported image file encoder", -2, "Could not get a list of encoders on system", -3, "Could not find matching encoder for specified file format", -6, "Could not save image to stream")
 
 	if (honey_values.Count > 0)
 	{
@@ -827,6 +765,10 @@ SendHourlyReport()
 	for k,v in Map("honey","times", "honey12h","times_12h")
 		Loop 7
 			Gdip_TextToGraphics(G, %v%[A_Index], "s30 Center Bold cffffffff x" graph_regions[k][1]+graph_regions[k][3]*(A_Index-1)//6 " y" graph_regions[k][2]+graph_regions[k][4]+14, "Segoe UI")
+
+	buff_peaks := Map()
+	for k in buff_caps
+		buff_peaks[k] := buff_values[k].Count ? maxX(buff_values[k]) : 0
 
 	; draw graphs
 	for k,v in graph_regions
@@ -946,7 +888,8 @@ SendHourlyReport()
 
 
 			case "boost":
-			Gdip_TextToGraphics(G, "x0-10", "s44 Center Bold cffffffff x" v[1]-190 " y" v[2]+190, "Segoe UI")
+			max_buff := Max(buff_peaks["whiteboost"], buff_peaks["redboost"], buff_peaks["blueboost"])
+			Gdip_TextToGraphics(G, max_buff ? "x0-" max_buff : "x0", "s44 Center Bold cffffffff x" v[1]-190 " y" v[2]+190, "Segoe UI")
 
 			Loop 3
 			{
@@ -978,13 +921,16 @@ SendHourlyReport()
 					: (i = "redboost") ? 0xffe46156
 					: 0xff56a4e4
 
-				pBrush := Gdip_BrushCreateSolid(color), Gdip_TextToGraphics(G, "x" . (count ? Round(total/count, 3) : "0.000"), "s32 Center Bold c" pBrush " x" v[1]-190 " y" v[2]+(72-36*A_Index), "Segoe UI"), Gdip_DeleteBrush(pBrush)
+				pBrush := Gdip_BrushCreateSolid(color)
+				average := count ? Round(total/count, 3) : "0.000"
+				Gdip_TextToGraphics(G, "x" average "  Max " buff_peaks[i], "s28 Center Bold c" pBrush " x" v[1]-190 " y" v[2]+(78-34*A_Index), "Segoe UI")
+				Gdip_DeleteBrush(pBrush)
 
 				points := []
 
 				buff_values[i].__Enum().Call(&x), points.Push([4+v[3]*x/600, 4+v[4]])
 				for x,y in buff_values[i]
-					points.Push([4+v[3]*(max_x := x)/600, 4+v[4]-((y <= 10) ? (y/10)*(v[4]) : 10)])
+					points.Push([4+v[3]*(max_x := x)/600, 4+v[4]-(max_buff ? y*v[4]/max_buff : 0)])
 				points.Push([4+v[3]*max_x/600, 4+v[4]])
 
 				if (points.Length > 2)
@@ -1007,9 +953,12 @@ SendHourlyReport()
 				: (k = "pollenmark") ? 0xffffe994
 				: 0xff8f4eb4
 
+			max_buff := buff_peaks.Get(k, 3)
+			Gdip_TextToGraphics(G, "x" max_buff, "s32 Center Bold cffffffff x" v[1]-98 " y" v[2]+38, "Segoe UI")
 			pBrush := Gdip_BrushCreateSolid(color-0x60000000)
 			for x,y in buff_values[k]
-				(y && y < 4 && y > 0) && Gdip_FillRectangle(G_Graph, pBrush, 4+v[3]*x//600, 4+v[4]*(3-y)//3, 6, v[4]*y//3)
+				if (y > 0 && y <= max_buff)
+					Gdip_FillRectangle(G_Graph, pBrush, 4+v[3]*x//600, 4+v[4]*(max_buff-y)//max_buff, 6, v[4]*y//max_buff)
 			Gdip_DeleteBrush(pBrush)
 
 
@@ -1035,8 +984,8 @@ SendHourlyReport()
 
 
 			default:
-			max_buff := (k = "inspire") ? Max(ceil(maxX(buff_values[k])/5)*5, 5) : 10
-			Gdip_TextToGraphics(G, "x0-" max_buff, "s44 Center Bold cffffffff x" v[1]-190 " y" v[2]+190, "Segoe UI")
+			max_buff := (k = "inspire") ? Max(ceil(maxX(buff_values[k])/5)*5, 5) : buff_peaks.Get(k, 10)
+			Gdip_TextToGraphics(G, max_buff ? "x0-" max_buff : "x0", "s44 Center Bold cffffffff x" v[1]-190 " y" v[2]+190, "Segoe UI")
 
 			total := 0
 			count := 0
@@ -1072,7 +1021,7 @@ SendHourlyReport()
 
 			buff_values[k].__Enum().Call(&x), points.Push([4+v[3]*x/600, 4+v[4]])
 			for x,y in buff_values[k]
-				points.Push([4+v[3]*(max_x := x)/600, 4+v[4]-(y/max_buff)*(v[4])])
+				points.Push([4+v[3]*(max_x := x)/600, 4+v[4]-(max_buff ? y*v[4]/max_buff : 0)])
 			points.Push([4+v[3]*max_x/600, 4+v[4]])
 
 			if (points.Length > 2)
@@ -1512,7 +1461,7 @@ SendHourlyReport()
 	{
 		message := "**[" A_Hour ":" A_Min ":" A_Sec "]**`n"
 		. "**Failed to send Hourly Report!**`n"
-		. "Gdip SaveBitmap Error: " result "`n`n"
+		. "Gdip SaveBitmap Error: " saveBitmapErrors.Get(pFileStream, "Unknown (" pFileStream ")") "`n`n"
 		. "Exception Properties:`n"
 		. ">>> What: " e.what "`n"
 		. "File: " e.file "`n"
@@ -1653,188 +1602,6 @@ maxX(List)
 		if (IsNumber(element) && (element > X))
 			X := element
 	return X
-}
-
-/*************************************************************
-* @description: OCR with UWP API
-* @author malcev, teadrinker
-* @url https://www.autohotkey.com/boards/viewtopic.php?t=72674
-*************************************************************/
-HBitmapToRandomAccessStream(hBitmap) {
-	static IID_IRandomAccessStream := "{905A0FE1-BC53-11DF-8C49-001E4FC686DA}"
-			, IID_IPicture            := "{7BF80980-BF32-101A-8BBB-00AA00300CAB}"
-			, PICTYPE_BITMAP := 1
-			, BSOS_DEFAULT   := 0
-			, sz := 8 + A_PtrSize * 2
-
-	DllCall("Ole32\CreateStreamOnHGlobal", "Ptr", 0, "UInt", true, "PtrP", &pIStream:=0, "UInt")
-
-	PICTDESC := Buffer(sz, 0)
-	NumPut("uint", sz
-		, "uint", PICTYPE_BITMAP
-		, "ptr", hBitmap, PICTDESC)
-
-	riid := CLSIDFromString(IID_IPicture)
-	DllCall("OleAut32\OleCreatePictureIndirect", "Ptr", PICTDESC, "Ptr", riid, "UInt", false, "PtrP", &pIPicture:=0, "UInt")
-	; IPicture::SaveAsFile
-	ComCall(15, pIPicture, "Ptr", pIStream, "UInt", true, "UIntP", &size:=0, "UInt")
-	riid := CLSIDFromString(IID_IRandomAccessStream)
-	DllCall("ShCore\CreateRandomAccessStreamOverStream", "Ptr", pIStream, "UInt", BSOS_DEFAULT, "Ptr", riid, "PtrP", &pIRandomAccessStream:=0, "UInt")
-	ObjRelease(pIPicture)
-	ObjRelease(pIStream)
-	Return pIRandomAccessStream
-}
-
-CLSIDFromString(IID, &CLSID?) {
-	CLSID := Buffer(16)
-	if res := DllCall("ole32\CLSIDFromString", "WStr", IID, "Ptr", CLSID, "UInt")
-	throw Error("CLSIDFromString failed. Error: " . Format("{:#x}", res))
-	Return CLSID
-}
-
-ocr(file, lang := "FirstFromAvailableLanguages")
-{
-	static OcrEngineStatics, OcrEngine, MaxDimension, LanguageFactory, Language, CurrentLanguage:="", BitmapDecoderStatics, GlobalizationPreferencesStatics
-	if !IsSet(OcrEngineStatics)
-	{
-		CreateClass("Windows.Globalization.Language", ILanguageFactory := "{9B0252AC-0C27-44F8-B792-9793FB66C63E}", &LanguageFactory)
-		CreateClass("Windows.Graphics.Imaging.BitmapDecoder", IBitmapDecoderStatics := "{438CCB26-BCEF-4E95-BAD6-23A822E58D01}", &BitmapDecoderStatics)
-		CreateClass("Windows.Media.Ocr.OcrEngine", IOcrEngineStatics := "{5BFFA85A-3384-3540-9940-699120D428A8}", &OcrEngineStatics)
-		ComCall(6, OcrEngineStatics, "uint*", &MaxDimension:=0)
-	}
-	text := ""
-	if (file = "ShowAvailableLanguages")
-	{
-		if !IsSet(GlobalizationPreferencesStatics)
-			CreateClass("Windows.System.UserProfile.GlobalizationPreferences", IGlobalizationPreferencesStatics := "{01BF4326-ED37-4E96-B0E9-C1340D1EA158}", &GlobalizationPreferencesStatics)
-		ComCall(9, GlobalizationPreferencesStatics, "ptr*", &LanguageList:=0)   ; get_Languages
-		ComCall(7, LanguageList, "int*", &count:=0)   ; count
-		loop count
-		{
-			ComCall(6, LanguageList, "int", A_Index-1, "ptr*", &hString:=0)   ; get_Item
-			ComCall(6, LanguageFactory, "ptr", hString, "ptr*", &LanguageTest:=0)   ; CreateLanguage
-			ComCall(8, OcrEngineStatics, "ptr", LanguageTest, "int*", &bool:=0)   ; IsLanguageSupported
-			if (bool = 1)
-			{
-				ComCall(6, LanguageTest, "ptr*", &hText:=0)
-				b := DllCall("Combase.dll\WindowsGetStringRawBuffer", "ptr", hText, "uint*", &length:=0, "ptr")
-				text .= StrGet(b, "UTF-16") "`n"
-			}
-			ObjRelease(LanguageTest)
-		}
-		ObjRelease(LanguageList)
-		return text
-	}
-	if (lang != CurrentLanguage) or (lang = "FirstFromAvailableLanguages")
-	{
-		if IsSet(OcrEngine)
-		{
-			ObjRelease(OcrEngine)
-			if (CurrentLanguage != "FirstFromAvailableLanguages")
-				ObjRelease(Language)
-		}
-		if (lang = "FirstFromAvailableLanguages")
-			ComCall(10, OcrEngineStatics, "ptr*", OcrEngine)   ; TryCreateFromUserProfileLanguages
-		else
-		{
-			CreateHString(lang, &hString)
-			ComCall(6, LanguageFactory, "ptr", hString, "ptr*", &Language:=0)   ; CreateLanguage
-			DeleteHString(hString)
-			ComCall(9, OcrEngineStatics, "ptr", Language, "ptr*", &OcrEngine:=0)   ; TryCreateFromLanguage
-		}
-		if (OcrEngine = 0)
-		{
-			msgbox 'Can not use language "' lang '" for OCR, please install language pack.'
-			ExitApp
-		}
-		CurrentLanguage := lang
-	}
-	IRandomAccessStream := file
-	ComCall(14, BitmapDecoderStatics, "ptr", IRandomAccessStream, "ptr*", &BitmapDecoder:=0)   ; CreateAsync
-	WaitForAsync(&BitmapDecoder)
-	BitmapFrame := ComObjQuery(BitmapDecoder, IBitmapFrame := "{72A49A1C-8081-438D-91BC-94ECFC8185C6}")
-	ComCall(12, BitmapFrame, "uint*", &width:=0)   ; get_PixelWidth
-	ComCall(13, BitmapFrame, "uint*", &height:=0)   ; get_PixelHeight
-	if (width > MaxDimension) or (height > MaxDimension)
-	{
-		msgbox 'Image is to big - ' width 'x' height '.`nIt should be maximum - ' MaxDimension ' pixels'
-		ExitApp
-	}
-	BitmapFrameWithSoftwareBitmap := ComObjQuery(BitmapDecoder, IBitmapFrameWithSoftwareBitmap := "{FE287C9A-420C-4963-87AD-691436E08383}")
-	ComCall(6, BitmapFrameWithSoftwareBitmap, "ptr*", &SoftwareBitmap:=0)   ; GetSoftwareBitmapAsync
-	WaitForAsync(&SoftwareBitmap)
-	ComCall(6, OcrEngine, "ptr", SoftwareBitmap, "ptr*", &OcrResult:=0)   ; RecognizeAsync
-	WaitForAsync(&OcrResult)
-	ComCall(6, OcrResult, "ptr*", &LinesList:=0)   ; get_Lines
-	ComCall(7, LinesList, "int*", &count:=0)   ; count
-	loop count
-	{
-		ComCall(6, LinesList, "int", A_Index-1, "ptr*", &OcrLine:=0)
-		ComCall(7, OcrLine, "ptr*", &hText:=0)
-		buf := DllCall("Combase.dll\WindowsGetStringRawBuffer", "ptr", hText, "uint*", &length:=0, "ptr")
-		text .= StrGet(buf, "UTF-16") "`n"
-		ObjRelease(OcrLine)
-	}
-	Close := ComObjQuery(IRandomAccessStream, IClosable := "{30D5A829-7FA4-4026-83BB-D75BAE4EA99E}")
-	ComCall(6, Close)   ; Close
-	Close := ComObjQuery(SoftwareBitmap, IClosable := "{30D5A829-7FA4-4026-83BB-D75BAE4EA99E}")
-	ComCall(6, Close)   ; Close
-	ObjRelease(IRandomAccessStream)
-	ObjRelease(BitmapDecoder)
-	ObjRelease(SoftwareBitmap)
-	ObjRelease(OcrResult)
-	ObjRelease(LinesList)
-	return text
-}
-
-CreateClass(str, interface, &Class)
-{
-	CreateHString(str, &hString)
-	GUID := CLSIDFromString(interface)
-	result := DllCall("Combase.dll\RoGetActivationFactory", "ptr", hString, "ptr", GUID, "ptr*", &Class:=0)
-	if (result != 0)
-	{
-		if (result = 0x80004002)
-			msgbox "No such interface supported"
-		else if (result = 0x80040154)
-			msgbox "Class not registered"
-		else
-			msgbox "error: " result
-	}
-	DeleteHString(hString)
-}
-
-CreateHString(str, &hString)
-{
-	DllCall("Combase.dll\WindowsCreateString", "wstr", str, "uint", StrLen(str), "ptr*", &hString:=0)
-}
-
-DeleteHString(hString)
-{
-	DllCall("Combase.dll\WindowsDeleteString", "ptr", hString)
-}
-
-WaitForAsync(&Object)
-{
-	AsyncInfo := ComObjQuery(Object, IAsyncInfo := "{00000036-0000-0000-C000-000000000046}")
-	loop
-	{
-		ComCall(7, AsyncInfo, "uint*", &status:=0)   ; IAsyncInfo.Status
-		if (status != 0)
-		{
-			if (status != 1)
-			{
-				ComCall(8, AsyncInfo, "uint*", &ErrorCode:=0)   ; IAsyncInfo.ErrorCode
-				msgbox "AsyncInfo status error: " ErrorCode
-				ExitApp
-			}
-			break
-		}
-		sleep 10
-	}
-	ComCall(8, Object, "ptr*", &ObjectResult:=0)   ; GetResults
-	ObjRelease(Object)
-	Object := ObjectResult
 }
 
 Send_WM_COPYDATA(StringToSend, TargetScriptTitle, wParam:=0)
