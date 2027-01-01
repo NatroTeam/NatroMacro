@@ -510,10 +510,8 @@ pl_waitForPlanterField(field, placing := true) {
             break
 
         fullFrames := bars.Length = 1 && bars[1] = 100 ? fullFrames + 1 : 0
-        if fullFrames >= 3 && (pl_planterEButton(true) || (!placing && A_Index = 20))
+        if fullFrames >= 3 && pl_planterEButton(true)
             break
-        if A_Index = 20
-            return "Busy"
         Sleep 1000
     }
 
